@@ -16,6 +16,8 @@ import { markDispatched, raiseRequisition } from "@/actions/transfers";
 import { BIG_BTN, BIG_FORM, DrumCard } from "@/components/home/drum-card";
 import { ladderLevels } from "@/components/home/ladder";
 import { Tour } from "@/components/home/tour";
+import { CONCERN_INCLUDE, drumConcerns, readingWindow, tankOf, tankName, tankReadings } from "@/services/concern-data";
+import type { Reading } from "@/lib/concerns";
 
 const DAY_MS = 86_400_000;
 // shortcut: at most this many open drums per team (oldest unload first) and this many green cards drawn; add paging if the backlog outgrows it.
@@ -77,26 +79,17 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         where: { ...scope, status: { in: openStatuses.filter((s) => kindOf(s) === k) } },
         orderBy: { unloadedAt: { sort: "asc", nulls: "last" } },
         take: CAP,
-        include: {
-          line: { select: { name: true } },
-          product: { select: { code: true } },
-          // Latest cycle and its latest test, picked the way the rules engine picks them.
-          curingLogs: {
-            orderBy: [{ cycleNo: "desc" }, { curingStartAt: "desc" }],
-            take: 1,
-            include: {
-              hotSetTests: { orderBy: [{ testedAt: "desc" }, { createdAt: "desc" }], take: 1 },
-              requisition: { include: { _count: { select: { curingLogs: true } } } },
-            },
-          },
-        },
+        // Every cycle, oldest first: the last one is the latest, the way the rules engine picks it.
+        include: CONCERN_INCLUDE,
       }),
     ),
   ]);
   const drums = perKind.flat();
+  const win = readingWindow(drums, now);
+  const readings = win ? await tankReadings(win[0], win[1]) : new Map<number, Reading[]>();
 
   const ids = drums.flatMap((d) => {
-    const log = d.curingLogs[0];
+    const log = d.curingLogs.at(-1);
     return [d.id, ...(log ? [log.id, ...log.hotSetTests.map((t) => t.id)] : [])];
   });
   const escalations = ids.length
@@ -110,8 +103,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   const cards = drums
     .map((d) => {
-      const log = d.curingLogs[0] ?? null;
-      const test = log?.hotSetTests[0] ?? null;
+      const log = d.curingLogs.at(-1) ?? null;
+      const test = log?.hotSetTests.at(-1) ?? null;
       const req = log?.requisition && log.requisition.status !== "CANCELLED" ? log.requisition : null;
       const a = nextAction(
         d,
@@ -151,7 +144,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               alertable,
             )
           : [];
-      return { d, log, req, a: { ...a, tone }, ladder };
+      // In curing: which tank, and its latest reading.
+      const tank = log && !log.curingEndAt ? tankName(log) : null;
+      const n = log ? tankOf(log) : null;
+      const last = n ? readings.get(n)?.filter((r) => r.at <= now).at(-1) : null;
+      const detail = tank ? [tank, last ? `tank now ${Math.round(last.c)} °C` : null].filter(Boolean).join(" · ") : null;
+      return { d, log, req, a: { ...a, tone }, ladder, concerns: drumConcerns(d, readings, now, settings), detail };
     })
     .sort(
       (x, y) =>
@@ -190,12 +188,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const card = (c: (typeof cards)[number]) => (
     <li key={c.d.id}>
       <DrumCard
-        drum={{ id: c.d.id, drumNo: c.d.drumNo, line: c.d.line.name, lengthM: c.d.lengthM, party: c.d.party, coreItem: c.d.coreItem, product: c.d.product }}
+        drum={{ id: c.d.id, drumNo: c.d.drumNo, line: c.d.line.name, lengthM: c.d.lengthM, party: c.d.party, coreItem: c.d.coreItem, prodOrders: c.d.prodOrders, product: c.d.product }}
         action={c.a}
         actionText={c.a.action === "none" ? (STATUS[c.d.status]?.label ?? c.d.status) : ACTIONS[c.a.action].text}
         now={now}
-        responsible={responsibleOf(c.a.kind)}
         ladder={c.ladder}
+        concerns={c.concerns}
+        detail={c.detail}
       >
         {button(c)}
       </DrumCard>
@@ -219,12 +218,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const overdue = stat("TEST_OVERDUE").drums;
   const waiting = stat("PASSED", "REQUISITION_RAISED");
   const tiles = [
-    { label: `समय पर / On time today (${settings.curingStartLimitHours} h)`, value: onTime.pct == null ? "–" : fmtPct(onTime.pct), sub: onTime.pct == null ? "nothing due yet" : `${onTime.onTime} of ${onTime.due}`, href: "/office", bad: onTime.pct != null && onTime.pct < 100 },
-    { label: "देर / Late now", value: late, sub: "not in tank", href: `/drums${qs({ status: "MISSING" })}`, bad: late > 0 },
-    { label: "Test overdue", value: overdue, sub: "drums", href: `/drums${qs({ status: "TEST_OVERDUE" })}`, bad: overdue > 0 },
-    { label: "Polypark के लिए / For Polypark", value: fmtKm(waiting.m), sub: `${waiting.drums} passed, not sent`, href: "/transfers", bad: false },
-    { label: "Pass rate (30 d)", value: fmtPct(passRate(tests.map((t) => t.result))), sub: `${tests.length} first tests`, href: "/tests", bad: false },
+    { label: `${settings.curingStartLimitHours}-h on time today`, value: onTime.pct == null ? "–" : fmtPct(onTime.pct), sub: onTime.pct == null ? "nothing due yet" : `${onTime.onTime} of ${onTime.due} drums`, href: "/office", tone: onTime.pct != null && onTime.pct < 100 ? "text-st-red" : "text-st-green" },
+    { label: "drums late now", value: late, sub: "not in tank", href: `/drums${qs({ status: "MISSING" })}`, tone: late > 0 ? "text-st-red" : "text-slate-900" },
+    { label: "tests overdue", value: overdue, sub: "drums", href: `/drums${qs({ status: "TEST_OVERDUE" })}`, tone: overdue > 0 ? "text-amber-900" : "text-slate-900" },
+    { label: "waiting for Polypark", value: fmtKm(waiting.m), sub: `${waiting.drums} drums passed, not sent`, href: "/transfers", tone: "text-slate-900" },
+    { label: "pass rate 30 days", value: fmtPct(passRate(tests.map((t) => t.result))), sub: `${tests.length} first tests`, href: "/tests", tone: "text-slate-900" },
   ];
+  // MD / production head / admin see the strip; operators see only their cards (guidelines §4).
+  const manager = user.roles.some((r) => r === "MD" || r === "PRODUCTION_HEAD" || r === "ADMIN");
+  const team = view === "all" ? "All teams" : `${VIEWS.find((v) => v.view === view)!.label.split(" / ").at(-1)} team`;
+  const people = kinds.length === 1 ? responsibleOf(kinds[0]).join(", ") : "";
   const openTotal = openStatuses.filter((s) => view === "all" || kindOf(s) === view).reduce((s, st) => s + stat(st).drums, 0);
 
   const heading = (text: string, n: number, dot: string) => (
@@ -237,25 +240,38 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-          <Bi text={L.home} stack />
-        </h1>
+      <header className="flex flex-wrap items-center gap-3 rounded-lg bg-st-navy px-4 py-3 text-white">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-lg font-bold">
+            <Bi text={L.home} />
+          </h1>
+          <p className="text-[13px] text-white/80">{[team, people, "Sioplas 3 & 4"].filter(Boolean).join(" · ")}</p>
+        </div>
+        <p className="flex flex-wrap gap-1.5 text-[13px] font-semibold" aria-label="Cards by urgency">
+          <span className="rounded-full bg-red-100 px-3 py-1 text-[#8a1c12]">{red.length} late</span>
+          <span className="rounded-full bg-amber-100 px-3 py-1 text-[#6b4e00]">{amber.length} due soon</span>
+          <span className="rounded-full bg-green-100 px-3 py-1 text-[#145c2a]">{green.length} OK</span>
+        </p>
         <Tour />
-      </div>
+      </header>
 
-      <section aria-label="Today in numbers" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {tiles.map((t) => (
-          <Link key={t.label} href={t.href} className={`block rounded-lg border bg-white p-3 hover:border-slate-400 focus-visible:outline-2 focus-visible:outline-blue-700 ${t.bad ? "border-red-300" : "border-slate-200"}`}>
-            <div className="text-xs font-medium text-slate-600"><Bi text={t.label} /></div>
-            <div className={`text-2xl font-bold tabular-nums ${t.bad ? "text-red-700" : "text-slate-900"}`}>{t.value}</div>
-            <div className="text-xs text-slate-600">{t.sub}</div>
-          </Link>
-        ))}
-        <Link href="/office" className="flex items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white p-3 text-center text-sm font-medium text-blue-700 underline hover:border-slate-400 focus-visible:outline-2 focus-visible:outline-blue-700">
-          <Bi text="पूरा हिसाब / Office details" stack />
-        </Link>
-      </section>
+      {manager && (
+        <section aria-labelledby="strip" className="rounded-lg border border-slate-200 bg-white p-3">
+          <h2 id="strip" className="mb-2 flex items-center justify-between text-[13px] font-semibold text-slate-900">
+            Management strip
+            <Link href="/office" className="font-medium text-blue-700 underline">Office details</Link>
+          </h2>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {tiles.map((t) => (
+              <Link key={t.label} href={t.href} className="block rounded-md bg-slate-50 p-2.5 text-center hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700">
+                <div className={`text-2xl font-bold tabular-nums ${t.tone}`}>{t.value}</div>
+                <div className="text-xs font-medium text-slate-700">{t.label}</div>
+                <div className="text-xs text-slate-600">{t.sub}</div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <nav aria-label="Team" className="flex gap-2 overflow-x-auto pb-1">
         {VIEWS.map((v) => (

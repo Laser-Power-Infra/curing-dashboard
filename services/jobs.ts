@@ -3,11 +3,15 @@ import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings";
 import { fmtDateOnly, fmtDateTime, fmtDuration, fmtKm, fmtPct, hoursBetween, istDay, istDayStart, parseDateOnly, parseIstInput } from "@/lib/format";
 import { compliance, looksLikeCuringItem, passRate } from "@/services/rules";
+import { itemSize } from "@/services/sheet-import";
 import { runAll } from "@/services/rules/run";
 import { escalate, type Condition } from "@/services/alerts/escalate";
 import { sendMessage } from "@/services/alerts/send";
 import { appUrl, renderAlert } from "@/services/alerts/templates";
 import type { Prisma } from "@/generated/prisma/client";
+import { shiftCovered } from "@/lib/boiler-cover";
+import { shiftWindow } from "@/lib/shifts";
+import { tankRows } from "@/services/concern-data";
 
 export type JobResult = { rowsRead: number; rowsChanged: number; alerts: number; details?: Prisma.InputJsonObject };
 
@@ -27,6 +31,13 @@ export async function drumSync(body: unknown): Promise<JobResult> {
   const [lines, products] = await Promise.all([prisma.line.findMany(), prisma.product.findMany({ select: { id: true, name: true, isCuringItem: true } })]);
   const lineBy = new Map(lines.flatMap((l) => [[lineKey(l.name), l] as const, [lineKey(l.code), l] as const]));
   const productBy = new Map(products.map((p) => [p.name.trim().toUpperCase(), p]));
+  // Every drum gets a Product Master row (item name, size, voltage): an item seen for the first time is added.
+  // Its curing-item flag starts from the name rule, the same rule the drum would get without a product.
+  const newItems = [...new Set(rows.map((r) => str((r as Record<string, unknown>)?.coreItem)).filter((n) => n && !productBy.has(n.toUpperCase())))];
+  for (const name of newItems) {
+    const p = await prisma.product.upsert({ where: { name }, update: {}, create: { name, ...itemSize(name), isCuringItem: looksLikeCuringItem(name), createdBy: "job:W1" }, select: { id: true, name: true, isCuringItem: true } });
+    productBy.set(name.toUpperCase(), p);
+  }
 
   const rejected: { row: number; gridEntryId: string; reason: string }[] = [];
   const valid = new Map<string, Prisma.DrumCreateManyInput>();
@@ -80,13 +91,20 @@ export async function drumSync(body: unknown): Promise<JobResult> {
 
   const existing = await prisma.drum.findMany({
     where: { gridEntryId: { in: [...valid.keys()] } },
-    select: { id: true, gridEntryId: true, unloadedAt: true, unloadDate: true },
+    select: { id: true, gridEntryId: true, unloadedAt: true, unloadDate: true, isCuringItem: true },
   });
   const known = new Set(existing.map((d) => d.gridEntryId));
   const fresh = [...valid.values()].filter((d) => !known.has(d.gridEntryId));
   const inserted = fresh.length ? (await prisma.drum.createMany({ data: fresh, skipDuplicates: true })).count : 0;
 
-  // The only update allowed on an existing drum: fill a missing unload time.
+  // The only updates allowed on an existing drum: fill a missing unload time, and a missing product link.
+  let productLinked = 0;
+  for (const d of existing) {
+    const feed = valid.get(d.gridEntryId)!;
+    const productId = feed.productId;
+    // A drum a person marked "not a curing item" keeps that mark: link only a product that agrees with it.
+    if (productId && feed.isCuringItem === d.isCuringItem) productLinked += (await prisma.drum.updateMany({ where: { id: d.id, productId: null }, data: { productId, updatedBy: "job:W1" } })).count;
+  }
   let timeFilled = 0;
   for (const d of existing) {
     const feed = valid.get(d.gridEntryId)!;
@@ -105,7 +123,7 @@ export async function drumSync(body: unknown): Promise<JobResult> {
     rowsRead: rows.length,
     rowsChanged: changed,
     alerts: rules.alerts,
-    details: { inserted, timeFilled, alreadyThere: existing.length - timeFilled, outOfScope, rejected: rejected.slice(0, 200), rejectedCount: rejected.length },
+    details: { inserted, timeFilled, productLinked, productsAdded: newItems.length, alreadyThere: existing.length - timeFilled, outOfScope, rejected: rejected.slice(0, 200), rejectedCount: rejected.length },
   };
 }
 
@@ -158,22 +176,22 @@ export async function boilerWatch(): Promise<JobResult> {
   const today = istDay(now);
   // shortcut: looks back 3 days; an older missed reading is closed as resolved. Widen if escalation delays grow past 2 days.
   const days = [0, 1, 2, 3].map((n) => new Date(today.getTime() - n * 24 * HOUR));
-  const [boilers, shifts, readings] = await Promise.all([
+  const [boilers, shifts, readings, tankLog] = await Promise.all([
     prisma.boiler.findMany({ where: { active: true } }),
     prisma.shiftDef.findMany({ where: { active: true } }),
     prisma.boilerReading.findMany({ where: { date: { gte: days[3] } }, select: { boilerId: true, date: true, shiftId: true } }),
+    // The plant's own log (Curing Sheet › Boiler Temp Log) counts too: a reading of a tank the boiler heats.
+    tankRows(istDayStart(days[3]), now),
   ]);
   const have = new Set(readings.map((r) => `${r.boilerId}|${r.date.getTime()}|${r.shiftId}`));
-  const mins = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
   const conditions: Condition[] = [];
   for (const day of days)
     for (const s of shifts) {
       // The night shift ends on the next day; its reading belongs to the day it started.
-      const length = (mins(s.endTime) - mins(s.startTime) + 1440) % 1440 || 1440;
-      const end = new Date(istDayStart(day).getTime() + (mins(s.startTime) + length) * 60_000);
+      const { start, end } = shiftWindow(day, s);
       if (end > now || !from || end < from) continue;
       for (const b of boilers) {
-        if (have.has(`${b.id}|${day.getTime()}|${s.id}`)) continue;
+        if (have.has(`${b.id}|${day.getTime()}|${s.id}`) || shiftCovered(tankLog, start, end, b.tankNos)) continue;
         conditions.push({
           trigger: "BOILER_READING_MISSED",
           objectType: "BOILER_SHIFT",

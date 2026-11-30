@@ -12,13 +12,17 @@ import { linkCuringRow, setCuringItem } from "@/actions/drums";
 import { ConfirmForm } from "@/components/drums/confirm-form";
 import { nextAction } from "@/lib/next-action";
 import { StepBar } from "@/components/home/step-bar";
+import { CONCERN_INCLUDE, drumConcerns, readingWindow, tankName, tankOf, tankReadings } from "@/services/concern-data";
+import { possibleReasons } from "@/lib/concerns";
+import { ConcernChecklist, TempLine } from "@/components/concerns";
 
 const show = (v: unknown) => (v == null ? "–" : typeof v === "string" ? v : JSON.stringify(v));
 
 export default async function DrumPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await viewer();
   const { id } = await params;
-  const [drum, settings] = await Promise.all([
+  const now = new Date();
+  const [drum, settings, full] = await Promise.all([
     prisma.drum.findUnique({
       where: { id },
       include: {
@@ -29,8 +33,15 @@ export default async function DrumPage({ params }: { params: Promise<{ id: strin
       },
     }),
     getSettings(),
+    prisma.drum.findUnique({ where: { id }, include: CONCERN_INCLUDE }),
   ]);
-  if (!drum) notFound();
+  if (!drum || !full) notFound();
+  const win = readingWindow([full], now);
+  const readings = win ? await tankReadings(win[0], win[1]) : new Map();
+  const checks = drumConcerns(full, readings, now, settings);
+  const cur = full.curingLogs.at(-1);
+  const tankNo = cur ? tankOf(cur) : null;
+  const reasons = possibleReasons(checks);
 
   const logs = drum.curingLogs;
   const tests = logs.flatMap((l) => l.hotSetTests.map((t) => ({ ...t, cycleNo: l.cycleNo })));
@@ -133,13 +144,39 @@ export default async function DrumPage({ params }: { params: Promise<{ id: strin
 
   return (
     <div className="space-y-4">
-      <PageHeader title={`Drum ${drum.drumNo}`} sub={`Grid ID ${drum.gridEntryId} · ${drum.line.name}`}>
+      <PageHeader title={`Drum ${drum.drumNo}`} sub={`Grid / ERP ID ${drum.gridEntryId} · ${drum.line.name}`}>
         <StatusChip status={drum.status} />
         {!drum.unloadedAt && <Chip>time unknown</Chip>}
         {drum.dataFlags.map((f) => (
           <Chip key={f}>{f.replaceAll("_", " ").toLowerCase()}</Chip>
         ))}
       </PageHeader>
+
+      <Card title={`Drum ${drum.drumNo} · Grid / ERP ID ${drum.gridEntryId}${cur?.lotNo ? ` · Lot ${cur.lotNo}` : ""}`}>
+        <p className="text-sm text-slate-700">
+          {[sizeTag(drum.coreItem), fmtM(drum.lengthM), `Party: ${drum.party ?? "not given"}`, `Item ${drum.product?.code ?? drum.coreItem}`].filter(Boolean).join(" · ")}
+        </p>
+        <p className="mb-3 text-sm text-slate-700">
+          {cur
+            ? [
+                `Compound: ${cur.xlpeCompound ?? "not given"}`,
+                `Material age / batch: ${cur.materialBatch ?? "not recorded"}`,
+                tankName(cur) ?? "Tank not given",
+                cur.recipe ? `Recipe ${fmtDuration(cur.recipe.approvedCuringHrs)} (${cur.recipe.status === "APPROVED" && cur.recipe.inUse ? "approved" : "trial"})` : "No recipe",
+              ].join(" · ")
+            : "Not in curing yet"}
+        </p>
+        <ConcernChecklist
+          list={checks}
+          extra={{
+            1: drum.unloadedAt && logs[0] ? <span className="block text-slate-600">Unloaded {fmtDateTime(drum.unloadedAt)} → tank {fmtDateTime(logs[0].curingStartAt)}</span> : null,
+            2: cur && tankNo ? <TempLine readings={readings.get(tankNo) ?? []} from={cur.curingStartAt} to={cur.curingEndAt ?? now} /> : null,
+          }}
+        />
+        <p className="mt-3 text-sm text-slate-700">
+          <span className="font-medium">Possible reasons for this result:</span> {reasons.length ? reasons.join(" · ") : "no concern found"}
+        </p>
+      </Card>
 
       <Card>
         <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
@@ -268,7 +305,7 @@ export default async function DrumPage({ params }: { params: Promise<{ id: strin
                 {candidates.length === 0 ? (
                   <p className="text-sm text-slate-600">No unlinked curing row has drum no {drum.drumNo}.</p>
                 ) : (
-                  <ConfirmForm action={linkCuringRow.bind(null, drum.id)} confirmText={`Link this curing row to drum ${drum.drumNo} (Grid ID ${drum.gridEntryId})? This cannot be undone from this screen.`}>
+                  <ConfirmForm action={linkCuringRow.bind(null, drum.id)} confirmText={`Link this curing row to drum ${drum.drumNo} (Grid / ERP ID ${drum.gridEntryId})? This cannot be undone from this screen.`}>
                     <Field id="logId" label="Unlinked curing rows with this drum no">
                       <Select id="logId" name="logId" required defaultValue="">
                         <option value="" disabled>Choose a curing row</option>

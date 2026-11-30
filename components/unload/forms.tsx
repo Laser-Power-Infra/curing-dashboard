@@ -10,7 +10,7 @@ export function NewDrumForm({ lines, products, now }: { lines: { id: string; nam
   const err = state?.fieldErrors ?? {};
   return (
     <form noValidate onSubmit={(e) => { e.preventDefault(); save(e.currentTarget); }} className="grid gap-3 sm:grid-cols-2">
-      <Field id="gridEntryId" label="Grid entry ID" error={err.gridEntryId}>
+      <Field id="gridEntryId" label="Grid / ERP voucher ID" error={err.gridEntryId}>
         <Input id="gridEntryId" name="gridEntryId" inputMode="numeric" autoComplete="off" />
       </Field>
       <Field id="lineId" label="Line" error={err.lineId}>

@@ -336,6 +336,8 @@ model Boiler {
   code   String  @unique // UBL07
   name   String // "Boiler 7"
   active Boolean @default(true)
+  /// Water tanks this boiler heats (1–3, as in the Boiler Temp Log). Its shift counts as read when one of them has a reading.
+  tankNos Int[]  @default([])
 
   readings BoilerReading[]
 
@@ -463,6 +465,8 @@ model CuringLog {
   coreDrumNo         String
   lengthM            Decimal?    @db.Decimal(10, 2)
   xlpeCompound       String?
+  /// Material age / batch of the compound, as entered (guidelines 28-Nov §7). Analysed once data exists.
+  materialBatch      String?
   curingUnitId       String?
   curingUnit         CuringUnit? @relation(fields: [curingUnitId], references: [id])
   chamberTankText    String? // free text from the sheet import

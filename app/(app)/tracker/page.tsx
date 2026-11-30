@@ -140,7 +140,7 @@ export default async function TrackerPage({ searchParams }: { searchParams: Prom
           <thead>
             <tr>
               <th>Track ID</th>
-              <th>Grid ID</th>
+              <th>Grid / ERP ID</th>
               <th>Line</th>
               <th>Drum no</th>
               <th>Party</th>

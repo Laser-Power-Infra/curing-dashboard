@@ -42,7 +42,7 @@ const T: Partial<Record<AlertTrigger, { head: string; intro: (n: number) => stri
     path: "/tests",
   },
   PASSED_NO_REQUISITION: {
-    head: "✅ Hot set PASSED – send to Polypark",
+    head: "✅ Hot set PASSED – send from Kharagpur to Polypark",
     intro: () => "",
     foot: "Please raise the transfer requisition (Kharagpur → Polypark).",
     path: "/transfers",

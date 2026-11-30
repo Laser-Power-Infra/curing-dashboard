@@ -29,7 +29,7 @@ import { parseDateOnly, parseIstInput } from "@/lib/format";
 import { drumSync, type JobResult } from "@/services/jobs";
 import { runAll } from "@/services/rules/run";
 import { readTab } from "@/services/google-sheets";
-import { HISTORICAL, collapseSamples, parseCsv, sheetDate, sheetNumber, sheetTime, toRecords } from "@/services/sheet-import";
+import { HISTORICAL, unloadTimeOf, collapseSamples, parseCsv, sheetDate, sheetNumber, sheetTime, toRecords } from "@/services/sheet-import";
 
 const BY = "import";
 // Set at the start of each run by sheetSync.
@@ -129,6 +129,7 @@ async function recipes() {
 // The database hands JSON back with its keys in another order: compare by content, not by text.
 const stable = (rows: unknown) => JSON.stringify((Array.isArray(rows) ? rows : []).map((r) => Object.entries(r as object).sort(([x], [y]) => (x < y ? -1 : 1))));
 
+const BATCH_COL = "Material Age / Batch";
 const logKey = (lot: string | null, drum: string, start: Date) => `${lot ?? ""}|${drum}|${start.getTime()}`;
 
 async function curingLog() {
@@ -173,6 +174,8 @@ async function curingLog() {
       sentDate: at(sheetDate(r["Sent Date"] ?? ""), null),
       remarks: notes.filter(Boolean).join(" | ") || null,
       mdRemarks: r["MD Remarks"] || null,
+      // Only when the sheet has the column, so its absence never clears a value typed in the dashboard.
+      ...(BATCH_COL in r ? { materialBatch: r[BATCH_COL] || null } : {}),
     };
     const old = have.get(k);
     if (!old) { fresh.push({ ...data, source: "IMPORT" as const, createdBy: BY }); continue; }
@@ -276,6 +279,7 @@ async function drums() {
       gridEntryId: r["Grid entry ID"],
       line: r["Line"],
       unloadDate: sheetDate(r["Made on"] ?? "") ?? r["Made on"],
+      unloadTime: unloadTimeOf(r) ?? undefined,
       prodOrders: r["Prod Order"],
       mcNo: r["MC No"],
       party: r["Party"],

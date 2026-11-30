@@ -59,6 +59,7 @@ export async function createCuring(fd: FormData): Promise<ActionState> {
         coreDrumNo: drum.drumNo,
         lengthM: drum.lengthM,
         xlpeCompound: compound,
+        materialBatch: s("materialBatch").slice(0, 60) || null,
         curingUnitId: unit.id,
         curingStartAt: start,
         recipeId: recipe?.id,

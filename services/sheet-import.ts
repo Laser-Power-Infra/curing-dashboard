@@ -56,6 +56,24 @@ export function sheetTime(s: string): string | null {
   return `${String(h).padStart(2, "0")}:${m[2]}`;
 }
 
+/**
+ * The unload time of a Drum Register row (guidelines 30-Nov point 2: unload date + time from ERP via the SFG dashboard).
+ * A separate time column wins; otherwise a time written after the date in "Made on" ("25-Nov-2026 14:30"). null = date only.
+ */
+export function unloadTimeOf(r: Record<string, string>): string | null {
+  const col = ["Unload time", "Unload Time", "Made at", "Time"].find((k) => r[k]?.trim());
+  if (col) return sheetTime(r[col]);
+  const after = (r["Made on"] ?? "").trim().replace(/^\S+\s*/, "");
+  return after ? sheetTime(after) : null;
+}
+
+/** "300 SQ. MM. CORE INSULATED 33kv (SIO/GENERAL)" → { sizeSqMm: 300, voltageKv: 33 }. */
+export function itemSize(name: string): { sizeSqMm: number | null; voltageKv: number | null } {
+  const sq = /(\d+(?:\.\d+)?)\s*SQ\.?\s*MM/i.exec(name)?.[1];
+  const kv = /(\d+(?:\.\d+)?)\s*KV/i.exec(name)?.[1];
+  return { sizeSqMm: sq ? Math.round(Number(sq)) : null, voltageKv: kv ? Math.round(Number(kv)) : null };
+}
+
 export const sheetNumber = (s: string): number | null => {
   const n = Number(s.replace(/,/g, ""));
   return s.trim() && Number.isFinite(n) ? n : null;

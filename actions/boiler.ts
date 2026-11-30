@@ -46,3 +46,16 @@ export async function saveReading(_: ActionState, fd: FormData): Promise<ActionS
     return old ? `Reading for ${boiler.name}, ${shift.name} shift updated.` : `Reading for ${boiler.name}, ${shift.name} shift saved.`;
   });
 }
+
+/** Which water tanks a boiler heats (30-Nov point 1). Used by the "Boiler reading missed" check and the gap table. */
+export async function saveBoilerTanks(_: ActionState, fd: FormData): Promise<ActionState> {
+  return run("masters", async (user) => {
+    const boiler = await prisma.boiler.findFirst({ where: { id: str(fd, "boilerId"), active: true } });
+    if (!boiler) throw new Fail("Boiler not found.");
+    const tankNos = [...new Set(fd.getAll("tankNos").map(Number).filter((n) => [1, 2, 3].includes(n)))].sort();
+    await prisma.boiler.update({ where: { id: boiler.id }, data: { tankNos } });
+    await audit("boilers", boiler.id, "UPDATE", { tankNos: { old: boiler.tankNos, new: tankNos } }, user.email);
+    revalidatePath("/boiler");
+    return `${boiler.name} heats ${tankNos.length ? tankNos.map((n) => `Water Tank ${n}`).join(", ") : "no tank yet"}.`;
+  });
+}

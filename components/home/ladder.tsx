@@ -22,27 +22,31 @@ export function ladderLevels(rules: LadderRule[], fired: { level: number; firedA
 
 export function Ladder({ levels, now }: { levels: LadderLevel[]; now: Date }) {
   if (!levels.length) return null;
+  // "Alerts: ✔ Kuntal 15:10 · ⏳ Mukesh at 17:10" – who has been told (with time) and who is next.
   return (
-    <ol className="space-y-1 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-800" aria-label="Who has been informed">
-      {levels.map((l) => {
+    <p className="text-[13px] leading-5 text-slate-700" aria-label="Who has been informed">
+      Alerts:{" "}
+      {levels.map((l, i) => {
         const who = l.names.join(" + ") || `Level ${l.level}`;
         return (
-          <li key={l.level} className={l.fired ? "" : "text-slate-600"}>
+          <span key={l.level}>
+            {i ? " · " : ""}
             {l.fired ? (
-              <>
-                <svg viewBox="0 0 16 16" className="mr-1 inline size-4 align-[-3px] text-green-700" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m3 8.5 3.2 3L13 4.5" /></svg>
-                <span className="font-medium">{who}</span> को बताया / informed{l.at ? ` ${when(l.at, now)}` : ""}
-              </>
+              <span className="text-green-800">
+                <span aria-hidden>✔ </span>
+                <span className="sr-only">informed </span>
+                {who}
+                {l.at ? ` ${when(l.at, now)}` : ""}
+              </span>
             ) : (
-              <>
-                <svg viewBox="0 0 16 16" className="mr-1 inline size-4 align-[-3px]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><circle cx="8" cy="8" r="6" /><path d="M8 4.5V8l2.3 1.5" /></svg>
-                अगला / next: <span className="font-medium">{who}</span>
+              <span className="text-amber-900">
+                <span aria-hidden>⏳ </span>next {who}
                 {l.at ? ` at ${when(l.at, now)}` : ""}
-              </>
+              </span>
             )}
-          </li>
+          </span>
         );
       })}
-    </ol>
+    </p>
   );
 }

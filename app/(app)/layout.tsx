@@ -8,6 +8,8 @@ import { NavLinks, ThemeToggle } from "@/components/ui/client";
 
 const NAV = [
   { href: "/", label: "Home" },
+  { href: "/timeline", label: "Drum timeline" },
+  { href: "/analysis", label: "Failure analysis" },
   { href: "/office", label: "Office" },
   { href: "/tracker", label: "Missing drums" },
   { href: "/curing", label: "Curing log" },
@@ -37,8 +39,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             Laser Power &amp; Infra <span className="font-normal text-slate-600">· Curing</span>
           </Link>
           <form action="/drums" className="order-last w-full sm:order-none sm:w-64">
-            <label htmlFor="q" className="sr-only">Search by drum no, lot no or Grid ID</label>
-            <input id="q" name="q" type="search" placeholder="Search drum no, lot no, Grid ID" className="min-h-11 w-full rounded-md border border-slate-300 px-3 text-base sm:text-sm" />
+            <label htmlFor="q" className="sr-only">Search by drum no, lot no or Grid / ERP ID</label>
+            <input id="q" name="q" type="search" placeholder="Drum no, lot no or ERP ID" className="min-h-11 w-full rounded-md border border-slate-300 px-3 text-base sm:text-sm" />
           </form>
           <div className="ml-auto text-right text-xs leading-4 text-slate-600">
             <div>Last sync {lastSync ? `${fmtDateTime(lastSync.startedAt)} IST` : "never"}</div>

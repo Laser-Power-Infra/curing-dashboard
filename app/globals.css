@@ -7,6 +7,17 @@
   --font-sans: var(--font-inter), var(--font-hindi), ui-sans-serif, system-ui, sans-serif;
 }
 
+/* Meaning colours from the 28-Nov guidelines §8: never decoration. bg-st-red, text-st-green, … */
+@theme {
+  --color-st-red: #b42318;
+  --color-st-amber: #d4a72c;
+  --color-st-green: #1a7f37;
+  --color-st-blue: #3b82c4;
+  --color-st-purple: #8b6cc8;
+  --color-st-grey: #9aa4b2;
+  --color-st-navy: #12395b;
+}
+
 :root {
   color-scheme: light;
   /* Text on a solid blue / red button. */
@@ -55,6 +66,13 @@
   --color-blue-700: #7ab0ff;
   --color-blue-800: #9cc4ff;
   --color-blue-900: #c5dcff;
+  --color-st-red: #f2645a;
+  --color-st-amber: #e3b84a;
+  --color-st-green: #46c06f;
+  --color-st-blue: #64a4e0;
+  --color-st-purple: #a991e0;
+  --color-st-grey: #5b6980;
+  --color-st-navy: #1a2d48;
 }
 
 body {

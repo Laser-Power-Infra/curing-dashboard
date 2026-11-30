@@ -6,12 +6,70 @@ import { fmtDateOnly, fmtDateTime, fmtDuration, fmtKm, hoursBetween, istDay, ist
 import { Item } from "../drums/item";
 import { Banner, Card, DrumInfo, EmptyState, Field, Input, PageHeader, Select, Table, Textarea } from "@/components/ui";
 import { ActionForm } from "@/components/action-form";
-import { saveReading } from "@/actions/boiler";
+import { saveBoilerTanks, saveReading } from "@/actions/boiler";
+import { GAP_MAX_H } from "@/lib/concerns";
+import { shiftCovered, tankGaps, type TankRow } from "@/lib/boiler-cover";
+import { tankRows } from "@/services/concern-data";
 import { currentShift, shiftWindow } from "@/lib/shifts";
 import { PAGE_SIZE, facets, pageOf, searchOf, type SP } from "@/lib/table";
 import type { Prisma } from "@/generated/prisma/client";
 
 const DAYS = 14;
+const TANKS = [1, 2, 3] as const;
+
+/** Reading gaps per water tank (30-Nov point 1), with the boiler(s) that heat it; and, for masters, which tanks each boiler heats. */
+function TankGaps({ rows, boilers, from, now, canEdit }: { rows: TankRow[]; boilers: { id: string; name: string; tankNos: number[] }[]; from: Date; now: Date; canEdit: boolean }) {
+  return (
+    <Card title={`Reading gaps per tank – last ${DAYS} days`} className="mb-6">
+      <p className="mb-2 text-sm text-slate-600">From the Boiler Temp Log. A gap of more than {GAP_MAX_H} h between readings is red. A boiler&apos;s shift counts as read when one of the tanks it heats has a reading in that shift.</p>
+      <Table>
+        <thead>
+          <tr><th>Tank</th><th>Heated by</th><th>Readings</th><th>Longest gap</th><th>Last reading</th></tr>
+        </thead>
+        <tbody>
+          {TANKS.map((n) => {
+            const g = tankGaps(rows, n, from, now);
+            const sinceLast = g.last ? hoursBetween(g.last, now) : null;
+            const by = boilers.filter((b) => b.tankNos.includes(n)).map((b) => b.name);
+            return (
+              <tr key={n}>
+                <td className="font-medium whitespace-nowrap">Water Tank {n}</td>
+                <td>{by.join(", ") || <span className="text-amber-900">not linked yet</span>}</td>
+                <td className="tabular-nums">{g.count}</td>
+                <td className={`whitespace-nowrap tabular-nums ${g.gap > GAP_MAX_H ? "font-medium text-red-800" : ""}`}>
+                  {fmtDuration(g.gap)}
+                  {g.gapFrom && <span className="block text-xs font-normal text-slate-600">from {fmtDateTime(g.gapFrom)}</span>}
+                </td>
+                <td className={`whitespace-nowrap ${sinceLast == null || sinceLast > GAP_MAX_H ? "font-medium text-red-800" : ""}`}>
+                  {g.last ? `${fmtDateTime(g.last)} (${fmtDuration(sinceLast)} ago)` : "No reading"}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </Table>
+      {canEdit && (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          {boilers.map((b) => (
+            <ActionForm key={b.id} action={saveBoilerTanks} submit={`Save tanks of ${b.name}`} variant="secondary">
+              <input type="hidden" name="boilerId" value={b.id} />
+              <fieldset>
+                <legend className="mb-1 text-sm font-medium text-slate-800">Tanks {b.name} heats</legend>
+                <div className="flex flex-wrap gap-4">
+                  {TANKS.map((n) => (
+                    <label key={n} className="flex min-h-11 items-center gap-2 text-sm">
+                      <input type="checkbox" name="tankNos" value={n} defaultChecked={b.tankNos.includes(n)} className="size-5" /> Water Tank {n}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </ActionForm>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
 
 /** The drums in the water tanks right now: curing started, not ended. */
 async function InTank({ now }: { now: Date }) {
@@ -155,6 +213,7 @@ export default async function BoilerPage({ searchParams }: { searchParams: Promi
     prisma.boiler.findMany({ where: { active: true }, orderBy: { code: "asc" } }),
     prisma.boilerReading.findMany({ where: { date: { gte: days[DAYS - 1] } } }),
   ]);
+  const tankLog = await tankRows(istDayStart(days[DAYS - 1]), now);
   if (!shifts.length || !boilers.length) {
     return (
       <>
@@ -180,10 +239,12 @@ export default async function BoilerPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader title="Boiler log" sub="One reading for each boiler in each shift. A shift with no reading turns red once the shift has ended." />
+      <PageHeader title="Boiler log" sub="One reading for each boiler in each shift – entered here, or a tank reading in the Boiler Temp Log. A shift with neither turns red once it has ended." />
       {shifts.some((s) => !s.confirmed) && <Banner>Shift timings are not confirmed by the plant yet. They can be changed in Settings.</Banner>}
 
       <InTank now={now} />
+
+      <TankGaps rows={tankLog} boilers={boilers} from={istDayStart(days[DAYS - 1])} now={now} canEdit={can(user, "masters")} />
 
       {can(user, "boilerEntry") && (
         <Card title="Enter a reading" className="mb-6">
@@ -239,9 +300,12 @@ export default async function BoilerPage({ searchParams }: { searchParams: Promi
                     {shifts.map((s) => {
                       const r = byCell.get(cellKey(b.id, day, s.id));
                       const w = shiftWindow(day, s);
+                      const fromLog = !r && shiftCovered(tankLog, w.start, w.end, b.tankNos);
                       const [tone, text] = r
                         ? ["border-green-200 bg-green-50 text-green-800", `✓ ${reading(r) || "Entered"}`]
-                        : w.end <= now
+                        : fromLog
+                          ? ["border-green-200 bg-green-50 text-green-800", "✓ Tank log"]
+                          : w.end <= now
                           ? ["border-red-200 bg-red-50 text-red-800 font-medium", "Missing"]
                           : ["border-slate-200 bg-white text-slate-600", w.start <= now ? "Due this shift" : "Not due yet"];
                       return (

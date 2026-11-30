@@ -9,12 +9,16 @@ const STEPS = [
     body: "हर कार्ड एक ड्रम है। उस पर लिखा है अगला काम क्या है और कब तक करना है। / Each card is one drum. It shows the next job and the time limit.",
   },
   {
-    title: "बड़ा बटन / The big button",
-    body: "ड्रम टैंक में डालने के बाद बड़ा बटन दबाएँ। हर काम के बाद ऐसा ही करें। / Tap the big button when you load the drum. Do the same after every step.",
+    title: "लाल = देर / Red = late",
+    body: "लाल मतलब देर हो गई – अभी करें। पीला मतलब 2 घंटे के अंदर करना है। हरा मतलब सब ठीक। / Red means late – act now. Yellow means due within 2 h. Green means on track.",
   },
   {
-    title: "रंग / Colours",
-    body: "लाल मतलब देर हो गई – अभी करें। पीला मतलब जल्दी करना है। हरा मतलब सब ठीक। / Red means late – act now. Amber means due soon. Green means all OK.",
+    title: "यहाँ दबाएँ / Tap here when you load the drum",
+    body: "ड्रम टैंक में डालने के बाद कार्ड का बड़ा बटन दबाएँ। हर काम के बाद ऐसा ही करें। / Tap the big button on the card when you load the drum. Do the same after every step.",
+  },
+  {
+    title: "आपके Alerts / Your alerts",
+    body: "देर होने पर WhatsApp पर alert आता है। कार्ड पर ✔ मतलब किसे बताया गया, ⏳ मतलब अगला किसे बताया जाएगा। / When a drum is late, WhatsApp alerts go out. On the card, ✔ shows who was told and ⏳ who is told next.",
   },
 ];
 const BTN = "inline-flex items-center justify-center rounded-md px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700";

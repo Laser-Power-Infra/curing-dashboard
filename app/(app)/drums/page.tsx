@@ -97,7 +97,7 @@ export default async function DrumsPage({ searchParams }: { searchParams: Promis
       <Table server={{ total, page, pageSize: PAGE_SIZE, q: q ?? "", filters: head.filters }}>
           <thead>
             <tr>
-              <th>Grid ID</th>
+              <th>Grid / ERP ID</th>
               <th>Line</th>
               <th>Drum no</th>
               <th>Party</th>

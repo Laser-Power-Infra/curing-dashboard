@@ -44,14 +44,14 @@ export function NewCuringForm({ drums, initialDrumId, units, compounds, now }: {
     <form noValidate onSubmit={(e) => { e.preventDefault(); save(e.currentTarget); }} className="max-w-2xl space-y-4">
       <fieldset>
         <legend className="mb-1 text-sm font-medium text-slate-800">Drum – oldest unload first</legend>
-        <Input aria-label="Find a drum by drum no, Grid ID or item" type="search" placeholder="Find drum no, Grid ID or item" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input aria-label="Find a drum by drum no, Grid / ERP ID or item" type="search" placeholder="Find drum no, Grid / ERP ID or item" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="mt-2 max-h-80 space-y-2 overflow-y-auto">
           {shown.map((d) => (
             <label key={d.id} className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-slate-300 bg-white p-3 text-sm has-[:checked]:border-blue-700 has-[:checked]:bg-blue-50">
               <input type="radio" name="drumId" value={d.id} checked={d.id === drumId} onChange={() => setDrumId(d.id)} className="mt-0.5 size-5" />
               <span>
                 <span className="font-semibold text-slate-900">Drum {d.drumNo}</span> · {d.line} · {d.unload} {d.recure && <Chip tone="red">Re-cure</Chip>}
-                <span className="block text-slate-600">{d.item} · {d.length} · Grid ID {d.gridEntryId}</span>
+                <span className="block text-slate-600">{d.item} · {d.length} · Grid / ERP ID {d.gridEntryId}</span>
               </span>
             </label>
           ))}
@@ -69,6 +69,9 @@ export function NewCuringForm({ drums, initialDrumId, units, compounds, now }: {
         <Field id="xlpeCompound" label="XLPE compound" hint="Start typing and pick from the list" error={err.xlpeCompound}>
           <Input id="xlpeCompound" name="xlpeCompound" list="compounds" autoComplete="off" value={compound} onChange={(e) => setCompound(e.target.value)} />
           <datalist id="compounds">{compounds.map((c) => <option key={c} value={c} />)}</datalist>
+        </Field>
+        <Field id="materialBatch" label="Material age / batch (optional)" hint="Compound batch no. or when it was received, e.g. B-1123 or Aug-26">
+          <Input id="materialBatch" name="materialBatch" autoComplete="off" maxLength={60} />
         </Field>
         <Field id="lotNo" label="Lot no">
           <Input id="lotNo" name="lotNo" autoComplete="off" />

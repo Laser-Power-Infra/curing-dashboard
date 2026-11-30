@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { checkEntry, collapseSamples, parseCsv, sheetDate, sheetNumber, sheetTime, toRecords } from "./sheet-import";
+import { itemSize, unloadTimeOf } from "./sheet-import";
 
 test("parseCsv – quoted commas, doubled quotes, newlines in a cell", () => {
   expect(parseCsv('a,"6,030","say ""hi""","two\nlines"\r\nb,,\n')).toEqual([["a", "6,030", 'say "hi"', "two\nlines"], ["b", "", ""]]);
@@ -48,4 +49,17 @@ test("checkEntry – entered result against the limits (hot set 175 %, permanent
   expect(checkEntry("PASS", 175.1, null)).toBe(true);
   expect(checkEntry("PASS", null, 15.5)).toBe(true);
   expect(checkEntry("PASS", null, null)).toBe(false);
+});
+
+test("unloadTimeOf – a time column, a time after the date in Made on, or none", () => {
+  expect(unloadTimeOf({ "Made on": "25-Nov-2026" })).toBeNull();
+  expect(unloadTimeOf({ "Made on": "25-Nov-2026 2:30 pm" })).toBe("14:30");
+  expect(unloadTimeOf({ "Made on": "25-Nov-2026 09:05" })).toBe("09:05");
+  expect(unloadTimeOf({ "Made on": "25-Nov-2026 09:05", "Unload time": "10:15" })).toBe("10:15");
+});
+
+test("itemSize – size and voltage from the item name", () => {
+  expect(itemSize("300 SQ. MM. CORE INSULATED 33kv (SIO/GENERAL)")).toEqual({ sizeSqMm: 300, voltageKv: 33 });
+  expect(itemSize("COVERED CONDUCTOR - 100 SQ. MM. (AAAC) - 11 KV")).toEqual({ sizeSqMm: 100, voltageKv: 11 });
+  expect(itemSize("630 SQ. MM. COMPACT CONDUCTOR - IS")).toEqual({ sizeSqMm: 630, voltageKv: null });
 });

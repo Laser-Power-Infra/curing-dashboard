@@ -1,104 +1,120 @@
-// One drum on the operator home: what to do, by when, who is responsible, and one big button.
+// One drum on the operator home (guidelines §4): action + time, drum line, party line, trigger, step bar,
+// concerns, alerts, and one big button in the card's colour.
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { fmtDuration, fmtKm, hoursBetween } from "@/lib/format";
-import { L } from "@/lib/labels";
-import { countdownText, type NextAction } from "@/lib/next-action";
-import { Bi, DrumInfo } from "@/components/ui";
+import { fmtDuration, fmtM, fmtTime, hoursBetween, sizeTag } from "@/lib/format";
+import { type NextAction } from "@/lib/next-action";
+import type { Concern } from "@/lib/concerns";
+import { Bi } from "@/components/ui";
+import { ConcernLine } from "@/components/concerns";
 import { Countdown } from "./countdown";
 import { Ladder, type LadderLevel } from "./ladder";
 import { StepBar } from "./step-bar";
 
 const LOOK = {
-  red: { label: L.actNow, frame: "border-red-300", band: "bg-red-50 text-red-900", dot: "bg-red-600", bar: "bg-red-600" },
-  amber: { label: L.dueSoon, frame: "border-amber-200", band: "bg-amber-50 text-amber-950", dot: "bg-amber-500", bar: "bg-amber-500" },
-  green: { label: L.allOk, frame: "border-slate-200", band: "bg-green-50 text-green-900", dot: "bg-green-600", bar: "bg-green-600" },
+  red: { word: "LATE", frame: "border-st-red bg-red-50", head: "text-st-red", btn: "[&_a]:bg-st-red [&_a:hover]:bg-st-red [&_button]:bg-st-red [&_button:hover]:bg-st-red" },
+  amber: { word: "DUE IN", frame: "border-st-amber bg-amber-50", head: "text-amber-900", btn: "[&_a]:bg-st-amber [&_a:hover]:bg-st-amber [&_button]:bg-st-amber [&_button:hover]:bg-st-amber [&_a]:text-black [&_button]:text-black" },
+  green: { word: "ON TIME", frame: "border-st-green bg-green-50", head: "text-st-green", btn: "[&_a]:bg-st-green [&_a:hover]:bg-st-green [&_button]:bg-st-green [&_button:hover]:bg-st-green" },
 };
 
-/** Big, thumb-sized button look for links. */
+/** Big, thumb-sized button look for links. The card recolours it to its own tone. */
 export const BIG_BTN =
-  "flex min-h-14 w-full items-center justify-center rounded-lg bg-blue-700 px-5 py-2 text-center text-lg font-semibold text-(--on-solid) transition-colors hover:bg-blue-800 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700";
+  "flex min-h-12 w-full items-center justify-center rounded-lg bg-blue-700 px-5 py-2 text-center text-base font-semibold text-(--on-solid) transition hover:brightness-95 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700";
 /** The same look for the submit button inside an <ActionForm className={BIG_FORM}> (its own button class cannot be changed). */
-export const BIG_FORM = "[&_button]:min-h-14 [&_button]:w-full [&_button]:rounded-lg [&_button]:px-5 [&_button]:text-lg [&_button]:font-semibold";
+export const BIG_FORM = "[&_button]:min-h-12 [&_button]:w-full [&_button]:rounded-lg [&_button]:px-5 [&_button]:text-base [&_button]:font-semibold [&>div]:mt-0";
+
+/** "5 h 20 m", or whole days once past two days ("30 days"). */
+const waited = (h: number) => (h >= 48 ? `${Math.floor(h / 24)} days` : fmtDuration(h));
 
 export function DrumCard({
   drum,
   action: a,
   actionText,
   now,
-  responsible,
   ladder,
+  concerns,
+  detail,
   children,
 }: {
-  drum: { id: string; drumNo: string; line: string; lengthM: number | { toString(): string }; party: string | null; coreItem: string; product?: { code: string | null } | null };
+  drum: { id: string; drumNo: string; line: string; lengthM: number | { toString(): string }; party: string | null; coreItem: string; prodOrders: string[]; product?: { code: string | null } | null };
   action: NextAction;
-  /** The job in words, e.g. "Put in tank". */
+  /** The job in words, e.g. "टैंक में डालें / Put in tank". */
   actionText: string;
   now: Date;
-  responsible: string[];
   ladder: LadderLevel[];
+  concerns: Concern[];
+  /** Extra words after the trigger, e.g. "Water Tank 2 · tank now 91 °C". */
+  detail?: string | null;
   /** The big button, or nothing when this user may not do the step. */
   children?: ReactNode;
 }) {
   const look = LOOK[a.tone];
-  const pct = a.deadline && a.since ? Math.max(0, Math.min(100, (hoursBetween(a.since, now) / hoursBetween(a.since, a.deadline)) * 100)) : null;
+  const late = a.tone === "red";
+  // Curing running: show how far along the recipe hours it is.
+  const curing = a.action === "endCuring" && a.deadline && a.since ? { got: hoursBetween(a.since, now), of: hoursBetween(a.since, a.deadline) } : null;
+  // Taking a drum out before its recipe hours makes it under-cured, so an on-time curing card has no button.
+  const waitOnly = a.action === "endCuring" && a.tone === "green";
+  const size = sizeTag(drum.coreItem);
   return (
-    <article className={`flex h-full flex-col overflow-hidden rounded-xl border bg-white shadow-[0_1px_2px_rgb(0_0_0/0.06),0_4px_12px_-6px_rgb(0_0_0/0.12)] ${look.frame}`}>
-      {/* What state, and how long: the two things read from across the floor. */}
-      <div className={`flex items-center justify-between gap-3 px-4 py-2.5 ${look.band}`}>
-        <span className="flex items-center gap-2 text-sm font-semibold">
-          <span className={`size-2.5 shrink-0 rounded-full ${look.dot}`} aria-hidden />
-          <Bi text={look.label} />
-        </span>
-        <span className="text-right text-xl leading-6 font-bold tabular-nums">
-          {a.deadline ? (
-            <Countdown deadline={a.deadline.getTime()} initial={countdownText(a.deadline.getTime(), now.getTime())} />
-          ) : a.since ? (
-            <>
-              {fmtDuration(hoursBetween(a.since, now))} <span className="text-sm font-medium">से इंतज़ार · waiting</span>
-            </>
-          ) : null}
-        </span>
+    <article className={`flex h-full flex-col gap-2.5 rounded-lg border border-l-[6px] p-4 ${look.frame}`}>
+      <p className={`text-[17px] leading-6 font-bold ${look.head}`}>
+        {a.deadline ? (
+          <>
+            {late ? (a.deadline <= now ? "LATE" : "ACT NOW · DUE IN") : a.tone === "amber" ? "DUE IN" : "ON TIME"} <Countdown deadline={a.deadline.getTime()} now={now.getTime()} />
+            {a.tone === "green" && " left"}
+          </>
+        ) : a.since ? (
+          <>
+            {late ? "LATE" : look.word} · {waited(hoursBetween(a.since, now))} waiting
+          </>
+        ) : (
+          look.word
+        )}{" "}
+        · <Bi text={actionText} />
+      </p>
+
+      <div>
+        <p className="text-[15px] leading-6 font-semibold text-slate-900">
+          <Link href={`/drums/${drum.id}`} className="underline decoration-slate-400 underline-offset-2 hover:decoration-slate-700 focus-visible:outline-2 focus-visible:outline-blue-700">
+            Drum {drum.drumNo}
+          </Link>
+          {[drum.line, size, fmtM(drum.lengthM)].filter(Boolean).map((s) => ` · ${s}`)}
+        </p>
+        <p className="text-[13px] leading-5 text-slate-600">
+          Party: {drum.party ?? "not given"} · Item: {drum.product?.code ?? drum.coreItem}
+          {drum.prodOrders.length ? ` · Order ${drum.prodOrders.join(", ")}` : ""}
+        </p>
       </div>
-      {pct != null && (
-        <div className="h-1 bg-slate-100" aria-hidden>
-          <div className={`h-full ${look.bar}`} style={{ width: `${pct}%` }} />
+
+      <p className="text-sm text-slate-800">
+        {a.trigger}
+        {late && a.deadline && <span className="font-semibold text-st-red"> → now {fmtTime(now)}</span>}
+        {detail ? ` · ${detail}` : ""}
+      </p>
+
+      {curing && (
+        <div className="flex items-center gap-3">
+          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={Math.round(curing.got * 10) / 10} aria-valuemax={curing.of} aria-label="Curing hours done">
+            <div className={`h-full rounded-full ${late ? "bg-st-red" : a.tone === "amber" ? "bg-st-amber" : "bg-st-blue"}`} style={{ width: `${Math.min(100, (curing.got / curing.of) * 100)}%` }} />
+          </div>
+          <span className="shrink-0 text-[13px] text-slate-700 tabular-nums">
+            {fmtDuration(curing.got)} of {fmtDuration(curing.of)}
+          </span>
         </div>
       )}
 
-      <div className="flex flex-1 flex-col gap-4 p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="shrink-0">
-            <Link href={`/drums/${drum.id}`} className="text-3xl leading-9 font-bold tracking-tight text-slate-900 underline decoration-slate-300 decoration-2 underline-offset-4 hover:decoration-slate-500 focus-visible:outline-2 focus-visible:outline-blue-700">
-              <span className="sr-only">Drum </span>
-              {drum.drumNo}
-            </Link>
-            <p className="mt-0.5 text-sm whitespace-nowrap text-slate-600">
-              {drum.line} · <span className="tabular-nums">{fmtKm(drum.lengthM)}</span>
-            </p>
-          </div>
-          <div className="min-w-0 text-right">
-            <DrumInfo drum={{ party: drum.party, coreItem: drum.coreItem, product: drum.product?.code ? { code: drum.product.code } : null }} compact />
-          </div>
-        </div>
+      <StepBar current={a.step} late={late ? a.step : null} />
 
-        <div>
-          <p className="text-xl leading-7 font-semibold text-slate-900">
-            <Bi text={actionText} />
-          </p>
-          <p className="mt-0.5 text-base text-slate-700">{a.trigger}</p>
-        </div>
+      <ConcernLine list={concerns} />
 
-        <StepBar current={a.step} late={a.tone === "red" ? a.step : null} />
-
-        <div className="mt-auto space-y-3">
-          <p className="text-sm text-slate-600">
-            <Bi text={L.responsible} />: <span className="font-semibold text-slate-900">{responsible.join(", ") || "Nobody set"}</span>
-          </p>
+      {waitOnly ? (
+        <p className="text-[13px] text-slate-700">No action needed now. Next: end curing at {a.deadline ? fmtTime(a.deadline) : "–"}.</p>
+      ) : (
+        <div className="mt-auto flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <Ladder levels={ladder} now={now} />
-          {children}
+          {children && <div className={`sm:ml-auto sm:w-56 sm:shrink-0 ${look.btn}`}>{children}</div>}
         </div>
-      </div>
+      )}
     </article>
   );
 }

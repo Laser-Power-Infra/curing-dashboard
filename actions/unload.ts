@@ -22,7 +22,7 @@ export async function createDrum(fd: FormData): Promise<DrumState> {
   const line = await prisma.line.findFirst({ where: { id: s("lineId"), inScope: true, active: true } });
 
   const e: Record<string, string> = {};
-  if (!gridEntryId) e.gridEntryId = "Enter the Grid entry ID";
+  if (!gridEntryId) e.gridEntryId = "Enter the Grid / ERP voucher ID";
   if (!line) e.lineId = "Choose the line";
   if (!unloadedAt) e.unloadedAt = "Enter the unload date and time";
   else if (unloadedAt.getTime() > Date.now() + SKEW_MS) e.unloadedAt = "Unload time is in the future";
@@ -58,7 +58,7 @@ export async function createDrum(fd: FormData): Promise<DrumState> {
   } catch (err) {
     if ((err as { code?: string }).code !== "P2002") throw err;
     const dup = await prisma.drum.findUnique({ where: { gridEntryId }, select: { id: true } });
-    return { ok: false, message: `Grid ID ${gridEntryId} is already entered`, duplicateId: dup?.id };
+    return { ok: false, message: `Grid / ERP ID ${gridEntryId} is already entered`, duplicateId: dup?.id };
   }
   await audit("drums", drum.id, "CREATE", null, user.email);
   await runRules(user.email);

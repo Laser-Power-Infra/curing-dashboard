@@ -41,7 +41,7 @@ export default async function UnloadPage() {
                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                   <div className="text-sm">
                     <Link href={`/drums/${d.id}`} className="font-semibold text-blue-700 underline">Drum {d.drumNo}</Link>
-                    <span className="text-slate-600"> · {d.line.name} · {fmtDateOnly(d.unloadDate)} · Grid ID {d.gridEntryId}</span>
+                    <span className="text-slate-600"> · {d.line.name} · {fmtDateOnly(d.unloadDate)} · Grid / ERP ID {d.gridEntryId}</span>
                     <div className="text-slate-600">{fmtM(d.lengthM)}</div>
                     <DrumInfo drum={d} />
                   </div>
@@ -59,7 +59,7 @@ export default async function UnloadPage() {
           ) : (
             <Table>
               <thead>
-                <tr><th>Grid ID</th><th>Drum no</th><th>Line</th><th>Unloaded</th><th>Party / Item</th><th>Length</th><th>Status</th><th>Entered by</th></tr>
+                <tr><th>Grid / ERP ID</th><th>Drum no</th><th>Line</th><th>Unloaded</th><th>Party / Item</th><th>Length</th><th>Status</th><th>Entered by</th></tr>
               </thead>
               <tbody>
                 {recent.map((d) => (
