@@ -1,6 +1,6 @@
 // Named after the acceptance tests in guide Section 13.
 import { describe, expect, test } from "vitest";
-import { compliance, computeCuringFields, deriveDrumStatus, looksLikeCuringItem, matchDrums, passRate, shiftOf, type MatchDrum, type MatchLog } from "./index";
+import { compliance, computeCuringFields, deriveDrumStatus, looksLikeCuringItem, matchDrums, passRate, shiftOf, type MatchDrum, type MatchLog, curingTypeOf } from "./index";
 import { dueLevels, trackerAuto, type LevelRule } from "./decide";
 import { renderAlert } from "../alerts/templates";
 
@@ -257,4 +257,11 @@ test("shiftOf – night shift crosses midnight", () => {
 test("pass rate – passed ÷ (passed + failed)", () => {
   expect(passRate(["PASS", "PASS", "PASS", "FAIL"])).toBe(75);
   expect(passRate([])).toBeNull();
+});
+
+test("curingTypeOf – water tank, steam / autoclave, or unknown", () => {
+  expect(curingTypeOf({ chamberTankText: "Water Tank 3" })).toBe("water");
+  expect(curingTypeOf({ chamberTankText: null, curingUnit: { name: "Autoclave No 01", type: "AUTOCLAVE" } })).toBe("steam");
+  expect(curingTypeOf({ chamberTankText: "Steam Chamber" })).toBe("steam");
+  expect(curingTypeOf({ chamberTankText: null })).toBeNull();
 });

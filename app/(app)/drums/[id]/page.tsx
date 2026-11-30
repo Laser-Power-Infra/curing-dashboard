@@ -12,7 +12,7 @@ import { linkCuringRow, setCuringItem } from "@/actions/drums";
 import { ConfirmForm } from "@/components/drums/confirm-form";
 import { nextAction } from "@/lib/next-action";
 import { StepBar } from "@/components/home/step-bar";
-import { CONCERN_INCLUDE, drumConcerns, readingWindow, tankName, tankOf, tankReadings } from "@/services/concern-data";
+import { CONCERN_INCLUDE, recipeId, drumConcerns, readingWindow, tankName, tankOf, tankReadings } from "@/services/concern-data";
 import { possibleReasons } from "@/lib/concerns";
 import { ConcernChecklist, TempLine } from "@/components/concerns";
 
@@ -162,7 +162,7 @@ export default async function DrumPage({ params }: { params: Promise<{ id: strin
                 `Compound: ${cur.xlpeCompound ?? "not given"}`,
                 `Material age / batch: ${cur.materialBatch ?? "not recorded"}`,
                 tankName(cur) ?? "Tank not given",
-                cur.recipe ? `Recipe ${fmtDuration(cur.recipe.approvedCuringHrs)} (${cur.recipe.status === "APPROVED" && cur.recipe.inUse ? "approved" : "trial"})` : "No recipe",
+                cur.recipe ? `Recipe ${recipeId(cur.recipe.remarks) ?? ""} ${fmtDuration(cur.recipe.approvedCuringHrs)} (${cur.recipe.status === "APPROVED" && cur.recipe.inUse ? "approved" : "trial"})` : "No recipe",
               ].join(" · ")
             : "Not in curing yet"}
         </p>

@@ -6,19 +6,20 @@ import { getSettings } from "@/lib/settings";
 import { fmtDateOnly, fmtDateTime } from "@/lib/format";
 import { NavLinks, ThemeToggle } from "@/components/ui/client";
 
+// Guidelines §8 pages: Home · Drum timeline · Failure analysis · Office (its tables and settings indented under it) · How to use.
 const NAV = [
   { href: "/", label: "Home" },
   { href: "/timeline", label: "Drum timeline" },
   { href: "/analysis", label: "Failure analysis" },
   { href: "/office", label: "Office" },
-  { href: "/tracker", label: "Missing drums" },
-  { href: "/curing", label: "Curing log" },
-  { href: "/tests", label: "Hot set test" },
-  { href: "/transfers", label: "Ready to send" },
-  { href: "/boiler", label: "Boiler log" },
-  { href: "/unload", label: "Unload entry" },
-  { href: "/alerts", label: "Alerts" },
-  { href: "/settings", label: "Settings" },
+  { sub: true, href: "/tracker", label: "Missing drums" },
+  { sub: true, href: "/curing", label: "Curing log" },
+  { sub: true, href: "/tests", label: "Hot set test" },
+  { sub: true, href: "/transfers", label: "Ready to send" },
+  { sub: true, href: "/boiler", label: "Boiler log" },
+  { sub: true, href: "/unload", label: "Unload entry" },
+  { sub: true, href: "/alerts", label: "Alerts" },
+  { sub: true, href: "/settings", label: "Settings" },
   { href: "/help", label: "How to use" },
 ];
 

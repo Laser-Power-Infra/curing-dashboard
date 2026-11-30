@@ -52,7 +52,7 @@ export function TempLine({ readings, from, to }: { readings: Reading[]; from: Da
   return (
     <svg viewBox={`0 0 ${W} ${H + 12}`} className="mt-2 h-24 w-full max-w-md" role="img" aria-label={`Tank temperature during curing: ${pts.length} readings`}>
       <line x1={0} x2={W} y1={y(TEMP_OK_C)} y2={y(TEMP_OK_C)} stroke="currentColor" strokeDasharray="4 3" className="text-slate-500" />
-      <text x={W} y={y(TEMP_OK_C) + 11} textAnchor="end" className="fill-green-800 text-[9px]">{TEMP_OK_C} °C line</text>
+      <text x={W} y={y(TEMP_OK_C) + 11} textAnchor="end" className="fill-green-800 text-[12px]">{TEMP_OK_C} °C line</text>
       <polyline points={pts.map((p) => `${x(p.at)},${y(p.c)}`).join(" ")} fill="none" strokeWidth={2} className="stroke-amber-900" />
       {pts.map((p) => (
         <circle key={p.at.getTime()} cx={x(p.at)} cy={y(p.c)} r={2.5} className={p.c < TEMP_OK_C ? "fill-red-700" : "fill-amber-900"}>

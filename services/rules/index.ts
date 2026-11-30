@@ -127,13 +127,25 @@ export function computeCuringFields(curingStartAt: Date, curingEndAt: Date | nul
   };
 }
 
-/** The in-use, Approved recipe for a compound + product, or null (guide 3.5). */
+/**
+ * Curing type of a curing row, as the Recipe Master writes it ("water" / "steam"), from its tank or chamber.
+ * null when unknown – then any curing type's recipe may match, as before.
+ */
+export function curingTypeOf(l: { chamberTankText: string | null; curingUnit?: { name: string; type: string } | null }): "water" | "steam" | null {
+  const name = `${l.curingUnit?.name ?? ""} ${l.chamberTankText ?? ""}`;
+  if (/water/i.test(name)) return "water";
+  if (/steam|autoclave|chamber/i.test(name) || l.curingUnit?.type === "AUTOCLAVE") return "steam";
+  return null;
+}
+
+/** The in-use, Approved recipe for a compound + product (+ curing type when known), or null (guide 3.5, guidelines 28-Nov §2.4). */
 export async function findRecipe(
   compound: string,
   productId: string,
+  curingType: string | null = null,
 ): Promise<{ id: string; curingType: string; approvedCuringHrs: number; waitBeforeTestHrs: number } | null> {
   // Loaded on demand so the pure functions above can be imported without a database.
-  return (await import("./run")).findRecipe(compound, productId);
+  return (await import("./run")).findRecipe(compound, productId, curingType);
 }
 
 // ---------------------------------------------------------------------------

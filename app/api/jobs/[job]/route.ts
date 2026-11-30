@@ -33,9 +33,13 @@
 //     "details": { "inserted": 3, "timeFilled": 0, "alreadyThere": 36, "outOfScope": 0, "rejectedCount": 1,
 //                  "rejected": [ { "row": 7, "gridEntryId": "331200", "reason": "Drum no is blank" } ] } }
 // A POST without rows records a successful run with zero rows.
+//
+// SFG production sync – the scheduler script curing-sfg-sync.sh POSTs rows of the SFG Dashboard API table
+// oracle_itx_recent to /api/jobs/sfg as { "rows": [ … ] }; services/sfg-sync.ts keeps the Sioplas drum receipts.
 import { createHash, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { sheetSync } from "@/services/sheet-sync";
+import { sfgSync } from "@/services/sfg-sync";
 import { alertJobFailure, boilerWatch, curingLogWatch, drumSync, mdSummary, rulesJob, type JobResult } from "@/services/jobs";
 
 export const maxDuration = 300; // the sheet sync reads six tabs and re-runs every rule
@@ -43,6 +47,7 @@ export const maxDuration = 300; // the sheet sync reads six tabs and re-runs eve
 const JOBS: Record<string, { name: string; run: (body: unknown) => Promise<JobResult> }> = {
   sync: { name: "SHEET_SYNC", run: () => sheetSync() },
   w1: { name: "W1_DRUM_SYNC", run: drumSync },
+  sfg: { name: "SFG_PRODUCTION_SYNC", run: sfgSync },
   w2: { name: "W2_MISSING_CHECK", run: rulesJob("job:W2") },
   w3: { name: "W3_CURING_LOG_WATCH", run: curingLogWatch },
   w4: { name: "W4_TEST_WATCH", run: rulesJob("job:W4") },

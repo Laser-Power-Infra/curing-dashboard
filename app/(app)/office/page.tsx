@@ -9,6 +9,7 @@ import { compliance, passRate, shiftOf } from "@/services/rules";
 import { fmtDateTime, fmtDuration, fmtKm, fmtM, fmtPct, hoursBetween, istDay } from "@/lib/format";
 import { Banner, Card, Chip, EmptyState, KpiTile, PageHeader, STATUS, Table, type Tone } from "@/components/ui";
 import { one, qs, sentSince, type SP } from "@/components/drums/shared";
+import { HISTORICAL } from "@/services/sheet-import";
 
 const DAY_MS = 86_400_000;
 const BAR: Record<Tone, string> = { red: "bg-red-600", amber: "bg-amber-500", blue: "bg-blue-600", green: "bg-green-600", grey: "bg-slate-400" };
@@ -70,6 +71,16 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       prisma.drum.count({ where: { ...scope, unloadedAt: null } }),
       prisma.drum.count({ where: { ...scope, status: "DATA_ERROR" } }),
     ]);
+  // Guidelines §2 concerns 4 and 5, last 30 days: drums sent to Polypark before a Pass, and curing rows with no recipe.
+  const since = new Date(now.getTime() - 30 * DAY_MS);
+  const [sentLogs, noRecipe] = await Promise.all([
+    prisma.curingLog.findMany({
+      where: { drum: scope, sentDate: { gte: since }, OR: [{ remarks: null }, { NOT: { remarks: { contains: HISTORICAL } } }] },
+      select: { id: true, sentDate: true, drum: { select: { id: true, drumNo: true } }, hotSetTests: { where: { result: "PASS" }, select: { testedAt: true }, orderBy: { testedAt: "asc" }, take: 1 } },
+    }),
+    prisma.curingLog.groupBy({ by: ["productName", "xlpeCompound"], where: { drum: scope, recipeId: null, curingStartAt: { gte: since } }, _count: { _all: true } }),
+  ]);
+  const sentEarly = sentLogs.filter((l) => !l.hotSetTests[0] || l.hotSetTests[0].testedAt > l.sentDate!);
 
   const stat = (s: DrumStatus) => {
     const g = byStatus.find((b) => b.status === s);
@@ -125,6 +136,23 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     <div className="space-y-4">
       <PageHeader title="Office overview" sub={`As of ${fmtDateTime(now)} IST`} />
 
+      {sentEarly.length > 0 && (
+        <div role="alert" className="rounded-lg border-2 border-st-red bg-red-50 px-4 py-3 text-sm text-red-900">
+          <p className="text-base font-bold text-st-red">
+            Test से पहले भेजा / Sent before test – {sentEarly.length} drum{sentEarly.length === 1 ? "" : "s"} in the last 30 days
+          </p>
+          <p className="mt-1">
+            Sent to Polypark before a Pass result:{" "}
+            {sentEarly.map((l, i) => (
+              <span key={l.id}>
+                {i ? ", " : ""}
+                {l.drum ? <Link href={`/drums/${l.drum.id}`} className="font-medium underline">{l.drum.drumNo}</Link> : "–"} (sent {fmtDateTime(l.sentDate)})
+              </span>
+            ))}
+          </p>
+        </div>
+      )}
+
       {(stale || noTime > 0 || dataErrors > 0) && (
         <Banner tone={stale || dataErrors > 0 ? "red" : "amber"}>
           <ul className="space-y-1">
@@ -178,6 +206,25 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         <KpiTile label="Sent today" value={sentToday._count._all} sub={fmtKm(sentToday._sum.lengthM ?? 0)} href={drumsHref({ status: "SENT", sent: "today" })} />
         <KpiTile label="Sent this week" value={sentWeek._count._all} sub={fmtKm(sentWeek._sum.lengthM ?? 0)} href={drumsHref({ status: "SENT", sent: "week" })} />
       </div>
+
+      {noRecipe.length > 0 && (
+        <Card title="Products without an approved recipe (curing rows, last 30 days)">
+          <Table>
+            <thead>
+              <tr><th>Product</th><th>Compound</th><th>Curing rows</th></tr>
+            </thead>
+            <tbody>
+              {noRecipe.map((r) => (
+                <tr key={`${r.productName}|${r.xlpeCompound}`}>
+                  <td>{r.productName ?? "–"}</td>
+                  <td>{r.xlpeCompound ?? "–"}</td>
+                  <td className="tabular-nums">{r._count._all}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </Card>
+      )}
 
       <Card title="Pipeline">
         <div className="mb-3 flex h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden>

@@ -586,6 +586,30 @@ model BoilerTempLog {
   @@map("boiler_temp_log")
 }
 
+/// Drums received into stock on the Sioplas lines, copied from the SFG Dashboard API
+/// (table oracle_itx_recent, ERP production vouchers) by the job /api/jobs/sfg.
+/// A raw copy: the Drums screen still reads the Drum Register, not this table.
+model SfgProduction {
+  id         String   @id @default(cuid())
+  vrNo       String // ERP production voucher, e.g. PL26N-00527
+  slNo       String // line inside the voucher: one voucher can receive several drums
+  vrDate     DateTime @db.Date
+  godownCode String
+  line       String // Sioplas 1–4, from the godown
+  itemCode   String
+  itemName   String
+  batchNo    String? // the drum no as typed in the ERP (also "915TOP", "N.D.")
+  qtyKm      Decimal  @db.Decimal(10, 3)
+  userCode   String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([vrNo, slNo])
+  @@index([vrDate])
+  @@map("sfg_production")
+}
+
 /// Missing Drum Tracker – permanent record, never deleted, only closed (guide 3.8).
 /// Grid entry ID, line, drum no, item, prod order, length and unloaded-at come from `drum`.
 /// Hours since unload is computed live in the UI.

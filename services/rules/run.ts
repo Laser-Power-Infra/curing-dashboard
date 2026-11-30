@@ -5,7 +5,7 @@ import { getSettings } from "@/lib/settings";
 import { fmtDateTime, fmtDuration, fmtM, hoursBetween, istDayStart } from "@/lib/format";
 import { escalate, type Condition } from "@/services/alerts/escalate";
 import type { AlertTrigger } from "@/generated/prisma/enums";
-import { computeCuringFields, deriveDrumStatus, looksLikeCuringItem, matchDrums } from "./index";
+import { computeCuringFields, curingTypeOf, deriveDrumStatus, looksLikeCuringItem, matchDrums } from "./index";
 import { trackerAuto } from "./decide";
 
 export type RunResult = { rowsRead: number; rowsChanged: number; alerts: number };
@@ -13,7 +13,9 @@ export type RunResult = { rowsRead: number; rowsChanged: number; alerts: number 
 const TRIGGERS: AlertTrigger[] = ["DRUM_NOT_IN_CURING", "UNDER_CURED", "NO_RECIPE", "TEST_OVERDUE", "TEST_FAILED", "PASSED_NO_REQUISITION"];
 const AUTO_FLAGS = ["NOT_CURING_ITEM", "DUPLICATE_SAME_DAY"];
 
-const recipeKey = (compound: string | null, productId: string | null) => (compound?.trim() && productId ? `${compound.trim().toLowerCase()}|${productId}` : null);
+// Curing type is part of the key (guidelines 28-Nov §2.4: product + compound + curing type); "" = any type.
+const recipeKey = (compound: string | null, productId: string | null, type: string | null = null) =>
+  compound?.trim() && productId ? `${compound.trim().toLowerCase()}|${productId}|${type?.trim().toLowerCase() ?? ""}` : null;
 // Decimal(6,2) columns: a mistyped year must not make the whole run fail.
 const clamp = (n: number | null) => (n == null ? null : Math.max(-9999.99, Math.min(9999.99, n)));
 
@@ -28,9 +30,9 @@ async function each<T>(items: T[], fn: (item: T) => Promise<unknown>) {
   for (let i = 0; i < items.length; i += 10) await Promise.all(items.slice(i, i + 10).map(fn));
 }
 
-export async function findRecipe(compound: string, productId: string) {
+export async function findRecipe(compound: string, productId: string, curingType: string | null = null) {
   const r = await prisma.curingRecipe.findFirst({
-    where: { compound: { equals: compound.trim(), mode: "insensitive" }, productId, inUse: true, status: "APPROVED" },
+    where: { compound: { equals: compound.trim(), mode: "insensitive" }, productId, inUse: true, status: "APPROVED", ...(curingType && { curingType: { equals: curingType, mode: "insensitive" } }) },
     orderBy: [{ approvedAt: "desc" }, { id: "asc" }],
   });
   return r && { id: r.id, curingType: r.curingType, approvedCuringHrs: Number(r.approvedCuringHrs), waitBeforeTestHrs: Number(r.waitBeforeTestHrs) };
@@ -46,6 +48,7 @@ export async function runAll(by: string): Promise<RunResult> {
       include: {
         hotSetTests: { select: { id: true, result: true, testedAt: true, createdAt: true } },
         requisition: { select: { status: true } },
+        curingUnit: { select: { name: true, type: true } },
       },
     }),
     prisma.curingRecipe.findMany({ orderBy: [{ approvedAt: "desc" }, { id: "asc" }] }),
@@ -93,8 +96,8 @@ export async function runAll(by: string): Promise<RunResult> {
   }
   const currentRecipe = new Map<string, (typeof recipes)[number]>();
   for (const r of recipes) {
-    const k = recipeKey(r.compound, r.productId);
-    if (k && r.inUse && r.status === "APPROVED" && !currentRecipe.has(k)) currentRecipe.set(k, r);
+    if (!(r.inUse && r.status === "APPROVED")) continue;
+    for (const k of [recipeKey(r.compound, r.productId, r.curingType), recipeKey(r.compound, r.productId)]) if (k && !currentRecipe.has(k)) currentRecipe.set(k, r);
   }
   const recipeById = new Map(recipes.map((r) => [r.id, r]));
 
@@ -106,10 +109,11 @@ export async function runAll(by: string): Promise<RunResult> {
 
   for (const l of logs) {
     const drum = l.drumId ? drumById.get(l.drumId) : undefined;
-    const k = recipeKey(l.xlpeCompound, l.productId ?? drum?.productId ?? null);
+    const type = curingTypeOf(l);
+    const k = recipeKey(l.xlpeCompound, l.productId ?? drum?.productId ?? null, type);
     // A recipe retired later still applies to the rows that were cured with it.
     const kept = l.recipeId ? recipeById.get(l.recipeId) : undefined;
-    const recipe = (k && (currentRecipe.get(k) ?? (kept && recipeKey(kept.compound, kept.productId) === k ? kept : null))) || null;
+    const recipe = (k && (currentRecipe.get(k) ?? (kept && recipeKey(kept.compound, kept.productId, type && kept.curingType) === k ? kept : null))) || null;
     const f = computeCuringFields(
       l.curingStartAt,
       l.curingEndAt,

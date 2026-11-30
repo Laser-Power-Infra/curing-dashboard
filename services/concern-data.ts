@@ -12,7 +12,7 @@ export const CONCERN_INCLUDE = {
     orderBy: [{ cycleNo: "asc" }, { curingStartAt: "asc" }],
     include: {
       curingUnit: { select: { name: true, type: true } },
-      recipe: { select: { status: true, inUse: true, curingType: true, approvedCuringHrs: true } },
+      recipe: { select: { status: true, inUse: true, curingType: true, approvedCuringHrs: true, remarks: true } },
       hotSetTests: { orderBy: [{ testedAt: "asc" }, { createdAt: "asc" }] },
       requisition: { include: { _count: { select: { curingLogs: true } } } },
     },
@@ -21,6 +21,8 @@ export const CONCERN_INCLUDE = {
 export type ConcernDrum = Prisma.DrumGetPayload<{ include: typeof CONCERN_INCLUDE }>;
 export type ConcernLog = ConcernDrum["curingLogs"][number];
 
+/** The sheet's Recipe ID leads an imported recipe's remarks ("R06 | note"); null for one made in the dashboard. */
+export const recipeId = (remarks: string | null) => remarks?.split(" | ")[0].match(/^\S{1,12}$/)?.[0] ?? null;
 export const tankName = (l: { curingUnit: { name: string } | null; chamberTankText: string | null }) => l.curingUnit?.name ?? l.chamberTankText ?? null;
 export const tankOf = (l: Parameters<typeof tankName>[0]) => tankNoOf(tankName(l));
 /** Water or steam: a water tank has a number; anything else named is steam / autoclave. */
@@ -90,7 +92,7 @@ export function drumConcerns(d: ConcernDrum, readings: Map<number, Reading[]>, n
         sentDate: log.sentDate ?? (log.requisition?.dispatchedAt ?? null),
         tankNo,
       },
-      recipe: log?.recipe ?? null,
+      recipe: log?.recipe ? { ...log.recipe, id: recipeId(log.recipe.remarks) } : null,
       readings: tankNo ? (readings.get(tankNo) ?? []) : [],
       test: test && { result: test.result, testedAt: test.testedAt, hotSetPct: test.hotSetPct == null ? null : Number(test.hotSetPct), permanentSetPct: test.permanentSetPct == null ? null : Number(test.permanentSetPct) },
       passAt: pass?.testedAt ?? null,

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requirePerm } from "@/lib/auth";
 import { audit } from "@/lib/audit";
-import { computeCuringFields, findRecipe, runRules } from "@/services/rules";
+import { computeCuringFields, curingTypeOf, findRecipe, runRules } from "@/services/rules";
 import { fmtDateOnly, fmtDateTime, istDayStart, parseIstInput } from "@/lib/format";
 import type { ActionState } from "@/components/ui/client";
 
@@ -43,7 +43,7 @@ export async function createCuring(fd: FormData): Promise<ActionState> {
   const last = drum.curingLogs[0];
   if (last && last.testResult !== "FAIL") return fail("This drum already has a curing entry");
 
-  const recipe = drum.productId ? await findRecipe(compound, drum.productId) : null;
+  const recipe = drum.productId ? await findRecipe(compound, drum.productId, curingTypeOf({ chamberTankText: null, curingUnit: unit })) : null;
   let log;
   try {
     log = await prisma.curingLog.create({
@@ -82,7 +82,7 @@ export async function createCuring(fd: FormData): Promise<ActionState> {
 export async function endCuring(fd: FormData): Promise<ActionState> {
   const user = await requirePerm("curingEntry");
   const s = (k: string) => String(fd.get(k) ?? "").trim();
-  const log = await prisma.curingLog.findUnique({ where: { id: s("id") } });
+  const log = await prisma.curingLog.findUnique({ where: { id: s("id") }, include: { curingUnit: { select: { name: true, type: true } } } });
   if (!log) return fail("Curing entry not found");
   if (log.curingEndAt) return fail("Curing has already been ended for this entry");
 
@@ -97,7 +97,7 @@ export async function endCuring(fd: FormData): Promise<ActionState> {
   else if (visualCheck === "NOT_OK" && !visualNote) e.visualNote = "Say what is wrong with the drum";
   if (!end || (visualCheck !== "OK" && visualCheck !== "NOT_OK") || Object.keys(e).length) return fail("Please check the marked fields", e);
 
-  const recipe = log.xlpeCompound && log.productId ? await findRecipe(log.xlpeCompound, log.productId) : null;
+  const recipe = log.xlpeCompound && log.productId ? await findRecipe(log.xlpeCompound, log.productId, curingTypeOf(log)) : null;
   const f = computeCuringFields(log.curingStartAt, end, recipe);
   if (f.timeCheck === "UNDER_CURED" && fd.get("confirmUnder") !== "on")
     return fail("Tick the box to confirm this drum is Under-cured", {

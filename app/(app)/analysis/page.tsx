@@ -95,7 +95,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
     const w = cycles.filter((c) => !c.doubtful && c.l.cycleNo === 1 && istDay(c.t.testedAt) >= from && istDay(c.t.testedAt) < to);
     return { label: `W${i + 1}`, from, n: w.length, pct: w.length ? (w.filter((c) => !c.failed).length / w.length) * 100 : null };
   });
-  const W = 320, H = 150, padL = 36, padR = 16, padT = 20, padB = 22;
+  const W = 320, H = 170, padL = 40, padR = 18, padT = 24, padB = 26;
   const wx = (i: number) => padL + (i * (W - padL - padR)) / (WEEKS - 1);
   const wy = (p: number) => H - padB - (p / 100) * (H - padT - padB);
   const pts = weeks.flatMap((w, i) => (w.pct == null ? [] : [{ ...w, x: wx(i), y: wy(w.pct) }]));
@@ -186,18 +186,18 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
             {[0, 50, 100].map((p) => (
               <g key={p}>
                 <line x1={padL} x2={W - padR} y1={wy(p)} y2={wy(p)} className="stroke-slate-200" />
-                <text x={padL - 6} y={wy(p) + 3} textAnchor="end" className="fill-slate-600 text-[9px]">{p}%</text>
+                <text x={padL - 6} y={wy(p) + 3} textAnchor="end" className="fill-slate-600 text-[12px]">{p}%</text>
               </g>
             ))}
             <polyline points={pts.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" strokeWidth={2} className="stroke-st-green" />
             {pts.map((p) => (
               <g key={p.label}>
                 <circle cx={p.x} cy={p.y} r={3.5} className="fill-st-green" />
-                <text x={p.x} y={p.y - 7} textAnchor="middle" className="fill-slate-800 text-[9px]">{fmtPct(p.pct)}</text>
+                <text x={p.x} y={p.y - 7} textAnchor="middle" className="fill-slate-800 text-[12px]">{fmtPct(p.pct)}</text>
               </g>
             ))}
             {weeks.map((w, i) => (
-              <text key={w.label} x={wx(i)} y={H - 6} textAnchor="middle" className="fill-slate-600 text-[9px]">{w.label}</text>
+              <text key={w.label} x={wx(i)} y={H - 6} textAnchor="middle" className="fill-slate-600 text-[12px]">{w.label}</text>
             ))}
           </svg>
           <p className="text-xs text-slate-600">

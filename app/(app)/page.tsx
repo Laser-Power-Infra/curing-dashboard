@@ -241,7 +241,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-center gap-3 rounded-lg bg-st-navy px-4 py-3 text-white">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
           <h1 className="text-lg font-bold">
             <Bi text={L.home} />
           </h1>
@@ -273,7 +273,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </section>
       )}
 
-      <nav aria-label="Team" className="flex gap-2 overflow-x-auto pb-1">
+      <nav aria-label="Team" className="flex flex-wrap gap-2">
         {VIEWS.map((v) => (
           <Link
             key={v.view}

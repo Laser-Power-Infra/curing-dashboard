@@ -47,7 +47,8 @@ export type ConcernInput = {
     /** Water tank number when the drum is in a water tank; null for steam / autoclave / unknown. */
     tankNo: number | null;
   } | null;
-  recipe: { status: RecipeStatus; inUse: boolean } | null;
+  /** `id` = the Recipe Master's ID (e.g. "R06"), `curingType` = e.g. "Water". */
+  recipe: { status: RecipeStatus; inUse: boolean; id?: string | null; curingType?: string | null } | null;
   /** Readings of this drum's tank between curing start and end (or now). */
   readings: Reading[];
   /** Latest test of the latest cycle. */
@@ -139,7 +140,7 @@ export function concerns(i: ConcernInput, now: Date, lim: ConcernLimits): Concer
   if (!log) out.push(c(4, "na", "Not in curing yet"));
   else if (!i.recipe) out.push(c(4, "bad", "No recipe for this product + compound + curing type", "No recipe"));
   else if (i.recipe.status !== "APPROVED" || !i.recipe.inUse) out.push(c(4, "warn", "Trial recipe – not approved yet", "Trial recipe"));
-  else out.push(c(4, "ok", "Approved recipe"));
+  else out.push(c(4, "ok", `${i.recipe.id ?? "Recipe"} approved for this product + compound${i.recipe.curingType ? ` + ${i.recipe.curingType.toLowerCase()} curing` : ""}`));
 
   // 5. Sent to Polypark before a Pass
   const sent = log?.sentDate ?? null;
@@ -158,7 +159,7 @@ export function concerns(i: ConcernInput, now: Date, lim: ConcernLimits): Concer
     const late = due ? hoursBetween(due, t.testedAt) : null;
     const vals = [t.hotSetPct, t.permanentSetPct].every((v) => v != null) ? ` (${t.hotSetPct}% / ${t.permanentSetPct}%)` : "";
     if (doubtful)
-      out.push(c(6, "warn", t.result === "FAIL" ? `Fail entered, but${vals} within limits → Check entry` : `Pass entered, but${vals} above limits → Check entry`, "Test entry to be confirmed"));
+      out.push(c(6, "warn", t.result === "FAIL" ? `Fail entered, but${vals} within limits → Check entry (Suvajit)` : `Pass entered, but${vals} above limits → Check entry (Suvajit)`, "Test entry to be confirmed"));
     else if (late != null && late > lim.testOverdueGraceHours) out.push(c(6, "warn", `${t.result === "PASS" ? "Pass" : "Fail"} – tested ${fmtDuration(late)} after due`, `Test late ${fmtDuration(late)}`));
     else out.push(c(6, t.result === "PASS" ? "ok" : "bad", `${t.result === "PASS" ? "Pass" : "Fail"}${vals}`, "Fail"));
   }

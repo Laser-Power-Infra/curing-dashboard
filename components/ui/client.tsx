@@ -6,7 +6,7 @@ import { useFormStatus } from "react-dom";
 import type { ComponentProps } from "react";
 import { btnClass } from "@/components/ui";
 
-export function NavLinks({ items }: { items: { href: string; label: string }[] }) {
+export function NavLinks({ items }: { items: { href: string; label: string; sub?: boolean }[] }) {
   const path = usePathname();
   return items.map((i) => {
     const active = i.href === "/" ? path === "/" : path.startsWith(i.href);
@@ -15,7 +15,7 @@ export function NavLinks({ items }: { items: { href: string; label: string }[] }
         key={i.href}
         href={i.href}
         aria-current={active ? "page" : undefined}
-        className={`flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-700 ${
+        className={`flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm font-medium whitespace-nowrap ${i.sub ? "md:pl-7 md:font-normal" : ""} focus-visible:outline-2 focus-visible:outline-blue-700 ${
           active ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-100"
         }`}
       >
