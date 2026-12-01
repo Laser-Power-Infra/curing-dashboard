@@ -13,4 +13,5 @@ export const TRIGGER_LABEL: Record<AlertTrigger, string> = {
   DAILY_MD_SUMMARY: "Daily MD summary",
   JOB_FAILURE: "Background job failed",
   FEED_STALE: "Drum feed is old",
+  BOILER_LOG_ENTRY: "New boiler log entry",
 };

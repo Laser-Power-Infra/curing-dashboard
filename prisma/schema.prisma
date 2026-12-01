@@ -145,6 +145,7 @@ enum AlertTrigger {
   DAILY_MD_SUMMARY
   JOB_FAILURE
   FEED_STALE
+  BOILER_LOG_ENTRY // info, not an escalation: every new Boiler Temp Log row
 }
 
 /// What the escalation delay is counted from
@@ -731,6 +732,11 @@ model Alert {
   error      String?
   queuedAt   DateTime      @default(now()) @db.Timestamptz(3)
   sentAt     DateTime?     @db.Timestamptz(3)
+  // The person's answer from the link in the message (app/a/[token])
+  ackAt      DateTime?     @db.Timestamptz(3)
+  actionAt   DateTime?     @db.Timestamptz(3)
+  helpAt     DateTime?     @db.Timestamptz(3)
+  actionNote String?
 
   escalations Escalation[]
 

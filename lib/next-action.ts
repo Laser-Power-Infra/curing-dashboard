@@ -46,7 +46,7 @@ export const when = (d: Date, now: Date) => (istDay(d).getTime() === istDay(now)
 export const kindOf = (status: DrumStatus): Kind =>
   status === "AWAITING_TEST" || status === "TEST_OVERDUE" ? "lab" : status === "PASSED" || status === "REQUISITION_RAISED" ? "transfer" : "curing";
 
-/** `2 h 15 m बाकी / left` or `3 h 05 m देर / late`. */
+/** `2 h 15 m baaki / left` or `3 h 05 m der / late`. */
 export function countdownText(deadlineMs: number, nowMs: number): string {
   const left = deadlineMs - nowMs;
   return `${fmtDuration(Math.abs(left) / HOUR)} ${left < 0 ? L.late : L.left}`;

@@ -65,6 +65,6 @@ test("failed, passed, requisition raised", () => {
 });
 
 test("countdown text", () => {
-  expect(countdownText(ist("15:10").getTime(), ist("12:55").getTime())).toBe("2 h 15 m बाकी / left");
-  expect(countdownText(ist("15:10").getTime(), ist("18:15").getTime())).toBe("3 h 05 m देर / late");
+  expect(countdownText(ist("15:10").getTime(), ist("12:55").getTime())).toBe("2 h 15 m baaki / left");
+  expect(countdownText(ist("15:10").getTime(), ist("18:15").getTime())).toBe("3 h 05 m der / late");
 });

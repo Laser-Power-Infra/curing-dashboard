@@ -139,7 +139,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       {sentEarly.length > 0 && (
         <div role="alert" className="rounded-lg border-2 border-st-red bg-red-50 px-4 py-3 text-sm text-red-900">
           <p className="text-base font-bold text-st-red">
-            Test से पहले भेजा / Sent before test – {sentEarly.length} drum{sentEarly.length === 1 ? "" : "s"} in the last 30 days
+            Test se pehle bheja / Sent before test – {sentEarly.length} drum{sentEarly.length === 1 ? "" : "s"} in the last 30 days
           </p>
           <p className="mt-1">
             Sent to Polypark before a Pass result:{" "}

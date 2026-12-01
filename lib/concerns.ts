@@ -16,11 +16,11 @@ export type Concern = {
 };
 
 export const CONCERN_NAMES = {
-  1: "देरी / Delay before curing",
-  2: "टैंक तापमान / Tank temperature",
-  3: "Curing घंटे / Curing hours",
+  1: "Deri / Delay before curing",
+  2: "Tank taapmaan / Tank temperature",
+  3: "Curing ghante / Curing hours",
   4: "Recipe",
-  5: "Test से पहले भेजा? / Sent before test?",
+  5: "Test se pehle bheja? / Sent before test?",
   6: "Test entry",
 } as const;
 

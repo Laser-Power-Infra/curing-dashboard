@@ -4,64 +4,90 @@ import { fmtKm } from "@/lib/format";
 
 export type AlertItem = { text: string; lengthM?: number };
 
-const T: Partial<Record<AlertTrigger, { head: string; intro: (n: number) => string; foot: string; path: string }>> = {
+const T: Partial<Record<AlertTrigger, { head: string; intro: (n: number) => string; foot: string }>> = {
   DRUM_NOT_IN_CURING: {
     head: "⚠️ Drums not in curing",
     intro: (n) => `${n} drum${n > 1 ? "s" : ""} past the curing start limit with no curing entry:`,
     foot: "Please load and enter in the Curing Dashboard.",
-    path: "/tracker",
   },
   CURING_LOG_NOT_UPDATED: {
     head: "⚠️ Curing Log not updated",
     intro: () => "Line is running but no new curing entry:",
     foot: "Please enter the curing rows in the Curing Dashboard.",
-    path: "/curing",
   },
   UNDER_CURED: {
     head: "⚠️ Under-cured drums",
     intro: (n) => `${n} drum${n > 1 ? "s" : ""} cured for less than the approved hours:`,
     foot: "Please hold and re-cure, or correct the curing entry.",
-    path: "/curing",
   },
   NO_RECIPE: {
     head: "⚠️ No approved curing recipe",
     intro: (n) => `${n} curing entr${n > 1 ? "ies have" : "y has"} no in-use, approved recipe:`,
     foot: "Please add or approve the recipe in the Curing Recipe Master.",
-    path: "/settings",
   },
   TEST_OVERDUE: {
     head: "⚠️ Hot set test overdue",
     intro: (n) => `${n} lot${n > 1 ? "s" : ""} past test due with no result:`,
     foot: "Please test and enter the result in the Curing Dashboard.",
-    path: "/tests",
   },
   TEST_FAILED: {
     head: "❌ Hot set FAILED – hold / re-cure",
     intro: (n) => `${n} lot${n > 1 ? "s" : ""} failed. Do not send:`,
     foot: "Please re-cure and test again.",
-    path: "/tests",
   },
   PASSED_NO_REQUISITION: {
     head: "✅ Hot set PASSED – send from Kharagpur to Polypark",
     intro: () => "",
     foot: "Please raise the transfer requisition (Kharagpur → Polypark).",
-    path: "/transfers",
   },
   BOILER_READING_MISSED: {
     head: "⚠️ Boiler reading missed",
     intro: () => "No reading entered for:",
     foot: "Please enter the reading in the Boiler Log.",
-    path: "/boiler",
   },
   JOB_FAILURE: {
     head: "⚠️ Curing Dashboard job failed twice in a row",
     intro: () => "",
     foot: "Please check the job monitor.",
-    path: "/settings",
   },
 };
 
-export const appUrl = (path: string) => `${(process.env.APP_URL ?? "").replace(/\/+$/, "")}${path}`;
+/** A full link into the app: APP_URL, else Vercel's production domain (https://curing-dashboard.vercel.app). null when neither is set, e.g. a local script. */
+export function appUrl(path: string): string | null {
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const base = (process.env.APP_URL || (host ? `https://${host}` : "")).replace(/\/+$/, "");
+  return base ? base + path : null;
+}
+
+export type BoilerEntry = { date: Date; time: string | null; shift: string | null; tank1C: unknown; tank2C: unknown; tank3C: unknown; fuel: string | null; operator: string | null; remarks: string | null };
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** "14:18" → "dopahar 2 baj kar 18 minute": words a voice can read out. */
+function spokenTime(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  const part = h < 4 ? "raat" : h < 12 ? "subah" : h < 16 ? "dopahar" : h < 20 ? "shaam" : "raat";
+  return `${part} ${h % 12 || 12} baj${m ? ` kar ${m} minute` : "e"}`;
+}
+
+/**
+ * BOILER_LOG_ENTRY: one Hinglish paragraph per new Boiler Temp Log row (the user asked for Hinglish here,
+ * unlike the other alerts). Plain words, no emoji or symbols: it is meant to be turned into a voice message.
+ */
+export function boilerEntryText(e: BoilerEntry): string {
+  const when = `${e.date.getUTCDate()} ${MONTH_NAMES[e.date.getUTCMonth()]} ko${e.time ? ` ${spokenTime(e.time)}` : ""}${e.shift ? `, ${e.shift} shift mein` : ""}`;
+  const fuel = e.fuel?.trim();
+  const tanks = [e.tank1C, e.tank2C, e.tank3C].map((v, i) => (v == null || v === "" ? `Tank ${i + 1} ki reading nahi hai` : `Tank ${i + 1} ka ${Number(v)} degree`));
+  return [
+    `Boiler Temp Log mein nayi entry aayi hai. ${when} boiler ki reading li gayi.`,
+    fuel ? `Boiler abhi ${fuel} par chal raha hai.` : "Boiler Wood par chal raha hai ya Diesel par, yeh sheet mein abhi nahi likha hai.",
+    `Water tank ka temperature: ${tanks.slice(0, -1).join(", ")} aur ${tanks.at(-1)}.`,
+    e.operator ? `Yeh reading ${e.operator} ne li hai.` : "Operator ka naam nahi likha hai.",
+    e.remarks ? `Remark mein likha hai: ${e.remarks}.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 
 /** One grouped message for one person and one trigger. */
 export function renderAlert(trigger: AlertTrigger, level: number | null, items: AlertItem[]): string {
@@ -74,7 +100,6 @@ export function renderAlert(trigger: AlertTrigger, level: number | null, items: 
     t.intro(items.length),
     ...items.map((i) => (isPassed ? i.text : `• ${i.text}`)),
     isPassed ? `Total ${fmtKm(total)}. ${t.foot}` : t.foot,
-    level ? `Level ${level} · ${appUrl(t.path)}` : appUrl(t.path),
   ]
     .filter(Boolean)
     .join("\n");

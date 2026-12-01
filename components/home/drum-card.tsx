@@ -38,7 +38,7 @@ export function DrumCard({
 }: {
   drum: { id: string; drumNo: string; line: string; lengthM: number | { toString(): string }; party: string | null; coreItem: string; prodOrders: string[]; product?: { code: string | null } | null };
   action: NextAction;
-  /** The job in words, e.g. "टैंक में डालें / Put in tank". */
+  /** The job in words, e.g. "Tank mein daalein / Put in tank". */
   actionText: string;
   now: Date;
   ladder: LadderLevel[];

@@ -7,7 +7,7 @@ import { itemSize } from "@/services/sheet-import";
 import { runAll } from "@/services/rules/run";
 import { escalate, type Condition } from "@/services/alerts/escalate";
 import { sendMessage } from "@/services/alerts/send";
-import { appUrl, renderAlert } from "@/services/alerts/templates";
+import { renderAlert } from "@/services/alerts/templates";
 import type { Prisma } from "@/generated/prisma/client";
 import { shiftCovered } from "@/lib/boiler-cover";
 import { shiftWindow } from "@/lib/shifts";
@@ -256,7 +256,6 @@ export async function mdSummary(): Promise<JobResult> {
     `Pass rate (first cure, last 30 days): ${fmtPct(passRate(firstCycle.flatMap((r) => r.testResult ?? [])))}`,
     `Open level-3 escalations: ${level3}`,
     `Failed messages since yesterday: ${failedMessages}`,
-    appUrl("/"),
   ].join("\n");
 
   let alerts = 0;

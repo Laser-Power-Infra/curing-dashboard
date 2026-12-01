@@ -12,13 +12,13 @@ import { TRIGGER_LABEL } from "@/lib/alert-labels";
 const A = ({ href, children }: { href: string; children: ReactNode }) => <Link href={href} className="font-medium text-blue-700 underline">{children}</Link>;
 // Guidelines §3: the seven stages (the step bar on every card) and the WhatsApp alert when a stage is late.
 const JOURNEY: [string, string, string, string][] = [
-  ["1. उतारा / Drum unloaded", "Sioplas 3 or 4 · time from ERP", "6-hour clock starts", "Unload time from ERP / SFG dashboard"],
-  ["2. टैंक में / Loaded in curing tank", "Within 6 h of unload", "Not in tank: escalation ladder", "6 h Kuntal · 8 h Mukesh · 12 h Kamlesh + MD"],
-  ["3. Curing चल रही / Curing running", "Recipe hours · tank ≥ 90 °C", "Under-cured / temp low / no end time", "Kuntal + Mukesh · next day MD"],
-  ["4. Curing पूरा / Curing done", "Test due = end + wait hours", "Boiler reading missed", "Pravatranjan · next shift Mukesh"],
+  ["1. Utara / Drum unloaded", "Sioplas 3 or 4 · time from ERP", "6-hour clock starts", "Unload time from ERP / SFG dashboard"],
+  ["2. Tank mein / Loaded in curing tank", "Within 6 h of unload", "Not in tank: escalation ladder", "6 h Kuntal · 8 h Mukesh · 12 h Kamlesh + MD"],
+  ["3. Curing chal rahi / Curing running", "Recipe hours · tank ≥ 90 °C", "Under-cured / temp low / no end time", "Kuntal + Mukesh · next day MD"],
+  ["4. Curing poora / Curing done", "Test due = end + wait hours", "Boiler reading missed", "Pravatranjan · next shift Mukesh"],
   ["5. Hot set test", "Lab enters Pass / Fail", "Test result late", "+2 h Suvajit · +6 h Mukesh · +24 h MD"],
-  ["6. पास / Passed (Fail → re-cure)", "Fail = hold, new curing row", "Test failed", "Suvajit + Mukesh · no re-cure 24 h → MD"],
-  ["7. Requisition → भेजा / Sent", "Kharagpur → Polypark", "Passed, requisition not raised", "Prasenjit, Mukesh, Kamlesh, Kuntal · 48 h MD"],
+  ["6. Pass ho gaya / Passed (Fail → re-cure)", "Fail = hold, new curing row", "Test failed", "Suvajit + Mukesh · no re-cure 24 h → MD"],
+  ["7. Requisition → Bheja / Sent", "Kharagpur → Polypark", "Passed, requisition not raised", "Prasenjit, Mukesh, Kamlesh, Kuntal · 48 h MD"],
 ];
 const Steps = ({ children }: { children: ReactNode }) => <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-800">{children}</ol>;
 

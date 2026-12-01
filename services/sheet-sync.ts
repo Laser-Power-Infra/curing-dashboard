@@ -26,7 +26,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
-import { parseDateOnly, parseIstInput } from "@/lib/format";
+import { fmtDateOnly, istDay, parseDateOnly, parseIstInput } from "@/lib/format";
+import { getSettings } from "@/lib/settings";
+import { sendMessage } from "@/services/alerts/send";
+import { boilerEntryText, type BoilerEntry } from "@/services/alerts/templates";
 import { drumSync, type JobResult } from "@/services/jobs";
 import { runAll } from "@/services/rules/run";
 import { readTab } from "@/services/google-sheets";
@@ -244,6 +247,20 @@ async function hotSetTests() {
   await report("Curing Sheet › Hot Set Test", rows.length, n, rejected, dryRun ? "dry run: new results are built only when the Curing Log is written" : `one result per curing row; ${updated} result(s) updated; ${unmeasured} curing row(s) had only incomplete samples and got no result`);
 }
 
+/** A WhatsApp per new Boiler Temp Log row to the BOILER_LOG_ENTRY rule's recipients (Rakhi). Rows dated before alerts.enabledFrom stay quiet. */
+export async function notifyBoilerEntries(rows: (BoilerEntry & { id: string })[]) {
+  const settings = await getSettings();
+  const from = settings.alertsEnabledFrom ? istDay(settings.alertsEnabledFrom) : null;
+  const rule = await prisma.escalationRule.findFirst({
+    where: { trigger: "BOILER_LOG_ENTRY", active: true },
+    include: { recipients: { where: { active: true }, select: { id: true, name: true, whatsapp: true } } },
+  });
+  if (!from || !rule) return;
+  for (const r of rows.filter((r) => r.date >= from))
+    for (const person of rule.recipients)
+      await sendMessage({ trigger: "BOILER_LOG_ENTRY", person, text: boilerEntryText(r), objectRefs: [`Boiler log ${fmtDateOnly(r.date)} ${r.time ?? ""}`.trim()] }, settings);
+}
+
 async function boilerTempLog() {
   const rows = await load("Boiler Temp Log", "Operator");
   if (!rows) return;
@@ -271,7 +288,7 @@ async function boilerTempLog() {
   if (dryRun) return report("Curing Sheet › Boiler Temp Log", rows.length, data.length, rejected, "dry run");
   const old = new Map((await prisma.boilerTempLog.findMany({ where: { rowKey: { in: [...byKey.keys()] } } })).map((o) => [o.rowKey, o]));
   const fresh = data.filter((d) => !old.has(d.rowKey));
-  if (fresh.length) await prisma.boilerTempLog.createMany({ data: fresh, skipDuplicates: true });
+  if (fresh.length) await notifyBoilerEntries(await prisma.boilerTempLog.createManyAndReturn({ data: fresh, skipDuplicates: true }));
   const fields = ["time", "shift", "tank1C", "tank2C", "tank3C", "fuel", "operator", "remarks"] as const;
   const changed = data.filter((d) => { const o = old.get(d.rowKey); return o && fields.some((f) => String(o[f] ?? "") !== String(d[f] ?? "")); });
   for (const d of changed) await prisma.boilerTempLog.update({ where: { rowKey: d.rowKey }, data: d });

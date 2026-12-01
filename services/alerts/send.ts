@@ -4,6 +4,8 @@ import amqp from "amqplib";
 import { prisma } from "@/lib/prisma";
 import type { Settings } from "@/lib/settings";
 import type { AlertStatus, AlertTrigger } from "@/generated/prisma/enums";
+import { alertToken } from "@/lib/alert-link";
+import { appUrl } from "@/services/alerts/templates";
 
 export type Recipient = { id: string; name: string; whatsapp: string | null };
 export type Message = { trigger: AlertTrigger; level?: number | null; person: Recipient; text: string; objectRefs?: string[] };
@@ -48,13 +50,18 @@ export async function sendMessage(m: Message, settings: Settings): Promise<{ id:
   for (const raw of numbers) {
     const phone = raw?.replace(/\D/g, "") || null; // digits with country code, no "+"
     const skip = !phone ? (test ? "No test number set" : "Person has no WhatsApp number") : !configured ? "WhatsApp not configured" : null;
+    // Every message carries its own answer link (app/a/[token]); the id is made here so the link can be in the text.
+    const id = randomUUID();
+    const link = appUrl(`/a/${alertToken(id)}`);
+    const body = link ? `${text}\n\n👉 Reply here: ${link}` : text;
     const alert = await prisma.alert.create({
       data: {
+        id,
         trigger: m.trigger,
         level: m.level ?? null,
         personId: m.person.id,
         phone,
-        message: text,
+        message: body,
         objectRefs: m.objectRefs ?? [],
         route: "API",
         isTest: test,
@@ -73,7 +80,7 @@ export async function sendMessage(m: Message, settings: Settings): Promise<{ id:
     while (attempts < max) {
       attempts++;
       try {
-        providerId = await queueWhatsApp(phone, text);
+        providerId = await queueWhatsApp(phone, body);
         error = null;
         break;
       } catch (e) {

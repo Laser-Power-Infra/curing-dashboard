@@ -19,27 +19,27 @@ const TONE: Record<Tone, string> = {
 /** Label and colour for every status value in the schema (DrumStatus, TrackerStatus, TimeCheck, …). */
 export const STATUS: Record<string, { label: string; tone: Tone }> = {
   // DrumStatus (guide 5.9)
-  MADE: { label: "बना / Made", tone: "grey" },
-  MISSING: { label: "टैंक में नहीं / Missing", tone: "red" },
-  IN_CURING: { label: "Curing में / In curing", tone: "blue" },
-  AWAITING_TEST: { label: "Test बाकी / Awaiting test", tone: "amber" },
-  TEST_OVERDUE: { label: "Test में देर / Test overdue", tone: "red" },
-  FAILED: { label: "फेल – रोकें / Failed – hold / re-cure", tone: "red" },
-  PASSED: { label: "पास – भेजना है / Passed – ready to send", tone: "green" },
-  REQUISITION_RAISED: { label: "Requisition बना / Requisition raised", tone: "blue" },
-  SENT: { label: "भेजा / Sent", tone: "grey" },
-  DATA_ERROR: { label: "डेटा गलती / Data error", tone: "red" },
-  NOT_CURING_ITEM: { label: "Curing नहीं / Not a curing item", tone: "grey" },
+  MADE: { label: "Bana / Made", tone: "grey" },
+  MISSING: { label: "Tank mein nahi / Missing", tone: "red" },
+  IN_CURING: { label: "Curing mein / In curing", tone: "blue" },
+  AWAITING_TEST: { label: "Test baaki / Awaiting test", tone: "amber" },
+  TEST_OVERDUE: { label: "Test mein der / Test overdue", tone: "red" },
+  FAILED: { label: "Fail – rokein / Failed – hold / re-cure", tone: "red" },
+  PASSED: { label: "Pass – bhejna hai / Passed – ready to send", tone: "green" },
+  REQUISITION_RAISED: { label: "Requisition bana / Requisition raised", tone: "blue" },
+  SENT: { label: "Bheja / Sent", tone: "grey" },
+  DATA_ERROR: { label: "Data galti / Data error", tone: "red" },
+  NOT_CURING_ITEM: { label: "Curing nahi / Not a curing item", tone: "grey" },
   // TrackerStatus
   LATE: { label: "Late", tone: "amber" },
   CURED: { label: "Cured on time", tone: "green" },
   // TimeCheck / VisualCheck / TestResult
   OK: { label: "OK", tone: "green" },
-  UNDER_CURED: { label: "कम Curing / Under-cured", tone: "amber" },
-  NO_RECIPE: { label: "Recipe नहीं / No recipe", tone: "red" },
+  UNDER_CURED: { label: "Kam curing / Under-cured", tone: "amber" },
+  NO_RECIPE: { label: "Recipe nahi / No recipe", tone: "red" },
   NOT_OK: { label: "Not OK", tone: "red" },
-  PASS: { label: "पास / Pass", tone: "green" },
-  FAIL: { label: "फेल / Fail", tone: "red" },
+  PASS: { label: "Pass", tone: "green" },
+  FAIL: { label: "Fail", tone: "red" },
   // RequisitionStatus / AlertStatus / RecipeStatus
   RAISED: { label: "Raised", tone: "blue" },
   DISPATCHED: { label: "Dispatched", tone: "grey" },
@@ -178,13 +178,12 @@ export function DrumInfo({ drum, compact }: { drum: { party: string | null; core
   );
 }
 
-// --- Bilingual text: "हिंदी / English" from lib/labels.ts, Hindi first and English beside or under it ---
+// --- Bilingual text: "Hinglish / English" from lib/labels.ts, Hinglish first and English beside or under it ---
 /** `stack` puts English on its own smaller line (headings, big buttons); otherwise it follows inline, lighter. */
 export function Bi({ text, stack }: { text: string; stack?: boolean }) {
   const [hi, ...rest] = text.split(" / ");
   const en = rest.join(" / ");
-  // Only a Hindi-first label is split; "Lab / Test" or "hold / re-cure" is plain text.
-  if (!en || !/[ऀ-ॿ]/.test(hi)) return <>{text}</>;
+  if (!en) return <>{text}</>;
   return stack ? (
     <span className="inline-flex flex-col leading-tight">
       <span>{hi}</span>

@@ -25,20 +25,20 @@ const CAP = 200;
 const GREEN_SHOWN = 30;
 
 const VIEWS = [
-  { view: "all", label: "सब / All" },
+  { view: "all", label: "Sab / All" },
   { view: "curing", label: "Curing" },
   { view: "lab", label: "Lab / Test" },
-  { view: "transfer", label: "भेजना / Transfer" },
+  { view: "transfer", label: "Bhejna / Transfer" },
 ] as const;
 type View = (typeof VIEWS)[number]["view"];
 
 // The job in words, the big button's label and the permission it needs.
 const ACTIONS: Record<Exclude<Action, "none">, { text: string; button: string; perm: Perm }> = {
-  load: { text: "टैंक में डालें / Put in tank", button: L.loadInTank, perm: "curingEntry" },
-  endCuring: { text: "Curing खत्म करें / End curing", button: L.curingEnded, perm: "curingEntry" },
-  test: { text: "Test का नतीजा भरें / Enter test result", button: L.testResult, perm: "testEntry" },
-  requisition: { text: "Requisition बनाएँ / Raise requisition", button: L.raiseRequisition, perm: "transfer" },
-  dispatch: { text: "Polypark भेजें / Dispatch to Polypark", button: L.dispatched, perm: "transfer" },
+  load: { text: "Tank mein daalein / Put in tank", button: L.loadInTank, perm: "curingEntry" },
+  endCuring: { text: "Curing khatam karein / End curing", button: L.curingEnded, perm: "curingEntry" },
+  test: { text: "Test ka nateeja bharein / Enter test result", button: L.testResult, perm: "testEntry" },
+  requisition: { text: "Requisition banayein / Raise requisition", button: L.raiseRequisition, perm: "transfer" },
+  dispatch: { text: "Polypark bhejein / Dispatch to Polypark", button: L.dispatched, perm: "transfer" },
 };
 // Whose rule names the responsible person of a card.
 const OWNER: Record<Kind, AlertTrigger> = { curing: "DRUM_NOT_IN_CURING", lab: "TEST_OVERDUE", transfer: "PASSED_NO_REQUISITION" };
@@ -300,7 +300,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <span aria-hidden>✓ </span>
             {L.allOk}
           </div>
-          <p className="mt-1 text-base">अभी कोई काम देर से नहीं है। / Nothing is late or due soon right now.</p>
+          <p className="mt-1 text-base">Abhi koi kaam der se nahi hai. / Nothing is late or due soon right now.</p>
         </div>
       )}
 
@@ -322,7 +322,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <summary className="flex min-h-14 cursor-pointer items-center gap-2.5 px-4 text-lg font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-700">
             <span className="size-3 shrink-0 rounded-full bg-green-600" aria-hidden />
             <Bi text={L.allOk} /> <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-semibold tabular-nums text-slate-700">{green.length}</span>
-            <span className="ml-auto text-sm font-medium text-blue-700 underline">खोलें / Show</span>
+            <span className="ml-auto text-sm font-medium text-blue-700 underline">Kholein / Show</span>
           </summary>
           <div className="space-y-3 p-3">
             <ul className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">{green.slice(0, GREEN_SHOWN).map(card)}</ul>
@@ -334,7 +334,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
         </details>
       ) : (
-        cards.length === 0 && <EmptyState>कोई खुला ड्रम नहीं / No open drums for this team</EmptyState>
+        cards.length === 0 && <EmptyState>Koi khula drum nahi / No open drums for this team</EmptyState>
       )}
     </div>
   );
