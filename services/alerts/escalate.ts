@@ -73,7 +73,7 @@ export async function escalate(triggers: AlertTrigger[], conditions: Condition[]
   let alerts = 0;
   for (const g of groups.values()) {
     const sent = await sendMessage(
-      { trigger: g.trigger, level: g.level, person: g.person, text: renderAlert(g.trigger, g.level, g.items), objectRefs: g.items.map((i) => i.ref) },
+      { trigger: g.trigger, level: g.level, person: g.person, text: renderAlert(g.trigger, g.level, g.items), objectRefs: g.items.map((i) => i.ref), replyLink: true },
       settings,
     );
     alerts += sent.length;

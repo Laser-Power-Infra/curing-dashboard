@@ -3,10 +3,7 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
-import { alertIdFromToken } from "@/lib/alert-link";
-
-const ANSWERS = ["ACK", "DONE", "HELP"] as const;
-type Answer = (typeof ANSWERS)[number];
+import { alertIdFromToken, ANSWER_LIMIT, ANSWERS, type Answer, type AnswerTap } from "@/lib/alert-link";
 
 export async function respondToAlert(token: string, form: FormData) {
   const id = alertIdFromToken(token);
@@ -17,6 +14,14 @@ export async function respondToAlert(token: string, form: FormData) {
   if (!a) redirect(`/a/${token}`);
 
   const now = new Date();
+  // Count and append in one statement, so two quick taps cannot get past the limit.
+  const tap: AnswerTap = { answer, at: now.toISOString(), note };
+  const added = await prisma.$executeRaw`
+    UPDATE "alerts" SET "answers" = "answers" || ${JSON.stringify([tap])}::jsonb
+    WHERE "id" = ${id}
+      AND (SELECT count(*) FROM jsonb_array_elements("answers") t WHERE t->>'answer' = ${answer}) < ${ANSWER_LIMIT}`;
+  if (!added) redirect(`/a/${token}?saved=LOCKED`);
+
   const data = {
     ackAt: a.ackAt ?? now, // any answer means the message was seen
     ...(answer === "DONE" ? { actionAt: now } : {}),

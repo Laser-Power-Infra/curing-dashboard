@@ -737,6 +737,7 @@ model Alert {
   actionAt   DateTime?     @db.Timestamptz(3)
   helpAt     DateTime?     @db.Timestamptz(3)
   actionNote String?
+  answers    Json          @default("[]") // every tap: [{ answer, at, note }]; each answer at most twice (ANSWER_LIMIT)
 
   escalations Escalation[]
 

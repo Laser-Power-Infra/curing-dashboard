@@ -14,3 +14,15 @@ export function alertIdFromToken(token: string): string | null {
   const b = Buffer.from(sig(id));
   return a.length === b.length && timingSafeEqual(a, b) ? id : null;
 }
+
+// --- Answers on the reply page --------------------------------------------------------------------
+export const ANSWERS = ["ACK", "DONE", "HELP"] as const;
+export type Answer = (typeof ANSWERS)[number];
+/** Each answer can be given this many times; then its button is locked. */
+export const ANSWER_LIMIT = 2;
+export type AnswerTap = { answer: Answer; at: string; note: string | null };
+
+/** The taps stored on an alert, oldest first. Anything malformed is dropped. */
+export function answerTaps(json: unknown): AnswerTap[] {
+  return Array.isArray(json) ? json.filter((t): t is AnswerTap => !!t && ANSWERS.includes(t.answer) && typeof t.at === "string") : [];
+}

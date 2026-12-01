@@ -8,7 +8,8 @@ import { alertToken } from "@/lib/alert-link";
 import { appUrl } from "@/services/alerts/templates";
 
 export type Recipient = { id: string; name: string; whatsapp: string | null };
-export type Message = { trigger: AlertTrigger; level?: number | null; person: Recipient; text: string; objectRefs?: string[] };
+/** `replyLink`: add the Received / Action taken / Need help link. Only rule alerts (escalate.ts) ask for an answer. */
+export type Message = { trigger: AlertTrigger; level?: number | null; person: Recipient; text: string; objectRefs?: string[]; replyLink?: boolean };
 
 const QUEUE = "notifications";
 
@@ -50,9 +51,9 @@ export async function sendMessage(m: Message, settings: Settings): Promise<{ id:
   for (const raw of numbers) {
     const phone = raw?.replace(/\D/g, "") || null; // digits with country code, no "+"
     const skip = !phone ? (test ? "No test number set" : "Person has no WhatsApp number") : !configured ? "WhatsApp not configured" : null;
-    // Every message carries its own answer link (app/a/[token]); the id is made here so the link can be in the text.
+    // A rule alert carries its own answer link (app/a/[token]); the id is made here so the link can be in the text.
     const id = randomUUID();
-    const link = appUrl(`/a/${alertToken(id)}`);
+    const link = m.replyLink ? appUrl(`/a/${alertToken(id)}`) : null;
     const body = link ? `${text}\n\n👉 Reply here: ${link}` : text;
     const alert = await prisma.alert.create({
       data: {
