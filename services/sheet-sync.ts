@@ -14,7 +14,7 @@
  * made in the dashboard. Statuses, planned hours, test due and the Missing Drum Tracker are not
  * copied from the sheet – the rules engine works them out at the end.
  * Historic rows raise no alerts while Settings → alerts.enabledFrom is empty.
- * shortcut: a curing row is recognised by lot + drum + start time and a boiler row by all its cells,
+ * shortcut: a curing row is recognised by lot + drum + start time and a boiler row by its date + time,
  * so correcting those in the sheet adds a second row here; give the sheet a row ID column to fix that.
  *
  * The Boiler Temp Log goes row for row into its own table (boiler_temp_log), not into the per-shift
@@ -25,6 +25,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { parseDateOnly, parseIstInput } from "@/lib/format";
 import { drumSync, type JobResult } from "@/services/jobs";
 import { runAll } from "@/services/rules/run";
@@ -247,12 +248,13 @@ async function boilerTempLog() {
   const rows = await load("Boiler Temp Log", "Operator");
   if (!rows) return;
   const rejected: Reject[] = [];
-  const data = [];
+  // A reading is its date + time as written. Operators fill fuel and name in later; that updates the row, not adds one.
+  const byKey = new Map<string, Prisma.BoilerTempLogCreateManyInput & { rowKey: string }>();
   for (const r of rows) {
     const date = parseDateOnly(sheetDate(r["Date"] ?? ""));
     if (!date) { rejected.push({ row: r._row, reason: `Date "${r["Date"]}" is not a date` }); continue; }
-    const cells = Object.entries(r).filter(([k]) => k !== "_row").map(([, v]) => v);
-    data.push({
+    const rowKey = `${r["Date"]}|${r["Time"] ?? ""}`;
+    byKey.set(rowKey, {
       date,
       time: sheetTime(r["Time"] ?? ""),
       shift: r["Reading (Morning / Afternoon / Night)"] || null,
@@ -262,12 +264,18 @@ async function boilerTempLog() {
       fuel: r["Boiler Running On (Diesel / Wood)"] || null,
       operator: r["Operator"] || null,
       remarks: r["Remarks"] || null,
-      rowKey: cells.join("|"),
+      rowKey,
     });
   }
-  // Two identical rows in the sheet are one reading typed twice: rowKey keeps one.
-  const n = dryRun ? data.length : (await prisma.boilerTempLog.createMany({ data, skipDuplicates: true })).count;
-  await report("Curing Sheet › Boiler Temp Log", rows.length, n, rejected, "rows already there are skipped");
+  const data = [...byKey.values()];
+  if (dryRun) return report("Curing Sheet › Boiler Temp Log", rows.length, data.length, rejected, "dry run");
+  const old = new Map((await prisma.boilerTempLog.findMany({ where: { rowKey: { in: [...byKey.keys()] } } })).map((o) => [o.rowKey, o]));
+  const fresh = data.filter((d) => !old.has(d.rowKey));
+  if (fresh.length) await prisma.boilerTempLog.createMany({ data: fresh, skipDuplicates: true });
+  const fields = ["time", "shift", "tank1C", "tank2C", "tank3C", "fuel", "operator", "remarks"] as const;
+  const changed = data.filter((d) => { const o = old.get(d.rowKey); return o && fields.some((f) => String(o[f] ?? "") !== String(d[f] ?? "")); });
+  for (const d of changed) await prisma.boilerTempLog.update({ where: { rowKey: d.rowKey }, data: d });
+  await report("Curing Sheet › Boiler Temp Log", rows.length, fresh.length + changed.length, rejected, `${fresh.length} new, ${changed.length} filled in or corrected`);
 }
 
 async function drums() {
