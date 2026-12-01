@@ -1,22 +1,17 @@
 // The answer page behind the link in a rule alert: Received / Action taken / Need help + a note.
 // Outside the (app) group on purpose: no login, the signed link is the proof (lib/alert-link.ts).
 // Each answer can be given ANSWER_LIMIT times; then its button is locked (enforced in actions/alert-response.ts).
+// Always light (app/layout.tsx) and sized to fit one phone screen.
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
-import { alertIdFromToken, ANSWER_LIMIT, answerTaps, type Answer } from "@/lib/alert-link";
+import { alertIdFromToken, ANSWER_LABEL, ANSWER_LIMIT, ANSWERS, answerTaps, type Answer } from "@/lib/alert-link";
 import { TRIGGER_LABEL } from "@/lib/alert-labels";
 import { fmtDateTime } from "@/lib/format";
-import { Chip } from "@/components/ui";
 import { respondToAlert } from "@/actions/alert-response";
 
 export const metadata: Metadata = { title: "Alert reply", robots: { index: false } };
 
-const CHOICES: { answer: Answer; icon: string; label: string; done: string; btn: string }[] = [
-  { answer: "ACK", icon: "✅", label: "Received", done: "Received", btn: "bg-green-700 hover:bg-green-800" },
-  { answer: "DONE", icon: "🛠", label: "Action taken", done: "Action taken", btn: "bg-blue-700 hover:bg-blue-800" },
-  { answer: "HELP", icon: "🙋", label: "Need help", done: "Need help – sent up to the next level", btn: "bg-red-700 hover:bg-red-800" },
-];
-const CARD = "rounded-xl border border-slate-200 bg-white shadow-sm";
+const CARD = "rounded-lg border border-slate-200 bg-white";
 
 export default async function AlertReplyPage({ params, searchParams }: PageProps<"/a/[token]">) {
   const { token } = await params;
@@ -31,104 +26,97 @@ export default async function AlertReplyPage({ params, searchParams }: PageProps
 
   if (!alert)
     return (
-      <main className="min-h-full bg-slate-100 p-4">
-        <div className={`${CARD} mx-auto max-w-md p-5`}>
-          <p className="text-base text-red-800">This link is not valid. Please open the latest alert message.</p>
-        </div>
+      <main className="min-h-dvh bg-slate-50 p-4">
+        <p className={`${CARD} mx-auto max-w-md p-4 text-sm text-slate-800`}>This link is not valid. Please open the latest alert message.</p>
       </main>
     );
 
-  // The message without its link and test lines – the person already has those in WhatsApp.
-  const lines = alert.message.split("\n").filter((l) => l.trim() && !/https?:\/\/|^Level \d+ · \/|^\[TEST\] For /.test(l));
+  // The message without its link and test lines (the person has those in WhatsApp) and without emoji.
+  const lines = alert.message
+    .split("\n")
+    .filter((l) => l.trim() && !/https?:\/\/|^Level \d+ · \/|^\[TEST\] For /.test(l))
+    .map((l) => l.replace(/[\p{Extended_Pictographic}\u{FE0F}]/gu, "").trim());
   const [head, ...body] = lines;
   const taps = answerTaps(alert.answers);
-  const used = (a: Answer) => taps.filter((t) => t.answer === a).length;
-  const allLocked = CHOICES.every((c) => used(c.answer) >= ANSWER_LIMIT);
-  const savedChoice = CHOICES.find((c) => c.answer === saved);
+  const left = (a: Answer) => ANSWER_LIMIT - taps.filter((t) => t.answer === a).length;
+  const allLocked = ANSWERS.every((a) => left(a) <= 0);
+  const note =
+    saved === "LOCKED" ? `Not saved: that button was already used ${ANSWER_LIMIT} times.` : ANSWERS.includes(saved as Answer) ? `Saved: ${ANSWER_LABEL[saved as Answer]}. You can close this page.` : null;
 
   return (
-    <main className="min-h-full bg-slate-100 px-4 py-6">
-      <div className="mx-auto flex max-w-md flex-col gap-4">
-        <p className="text-center text-xs font-semibold tracking-widest text-slate-500 uppercase">Laser Power &amp; Infra · Curing Dashboard</p>
+    <main className="min-h-dvh bg-slate-50 px-4 py-4 text-slate-900">
+      <div className="mx-auto flex max-w-md flex-col gap-3">
+        <p className="text-xs text-slate-500">Laser Power &amp; Infra · Curing Dashboard</p>
 
-        <article className={`${CARD} overflow-hidden`}>
-          <div className="h-1.5 bg-st-navy" aria-hidden />
-          <div className="p-5">
-            <div className="flex flex-wrap gap-2">
-              <Chip tone="red">{TRIGGER_LABEL[alert.trigger]}</Chip>
-              {alert.level ? <Chip tone="amber">Level {alert.level}</Chip> : null}
-              {alert.isTest && <Chip>Test</Chip>}
-            </div>
-            <h1 className="mt-3 text-xl leading-snug font-semibold text-slate-900">{head}</h1>
-            {body.length > 0 && <p className="mt-2 text-base leading-relaxed whitespace-pre-line text-slate-700">{body.join("\n")}</p>}
-          </div>
-          <dl className="grid grid-cols-2 gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3 text-sm">
-            <div>
-              <dt className="text-slate-500">To</dt>
-              <dd className="font-medium text-slate-900">{alert.person?.name ?? "–"}</dd>
-            </div>
-            <div>
-              <dt className="text-slate-500">Sent</dt>
-              <dd className="font-medium text-slate-900">{fmtDateTime(alert.sentAt ?? alert.queuedAt)}</dd>
-            </div>
-          </dl>
+        <article className={`${CARD} p-4`}>
+          <p className="text-xs font-medium text-slate-500">
+            {TRIGGER_LABEL[alert.trigger]}
+            {alert.level ? ` · Level ${alert.level}` : ""}
+            {alert.isTest ? " · Test" : ""}
+          </p>
+          <h1 className="mt-1 text-base font-semibold">{head}</h1>
+          {body.length > 0 && <p className="mt-1 text-sm leading-relaxed whitespace-pre-line text-slate-700">{body.join("\n")}</p>}
+          <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-500">
+            To {alert.person?.name ?? "–"} · Sent {fmtDateTime(alert.sentAt ?? alert.queuedAt)}
+          </p>
         </article>
 
-        {savedChoice && (
-          <p role="status" className="rounded-xl border border-green-200 bg-green-50 p-4 text-base font-medium text-green-900">
-            ✔ Saved: {savedChoice.done}. Thank you – you can close this page.
-          </p>
-        )}
-        {saved === "LOCKED" && (
-          <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-base font-medium text-amber-900">
-            🔒 Not saved: that button has already been used {ANSWER_LIMIT} times.
+        {note && (
+          <p role="status" className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-800">
+            {note}
           </p>
         )}
 
-        <section className={`${CARD} p-5`}>
-          <h2 className="text-base font-semibold text-slate-900">Your reply</h2>
+        <section className={`${CARD} p-4`}>
           {allLocked ? (
-            <p className="mt-2 text-base text-slate-700">🔒 All replies used. Nothing more can be sent from this link.</p>
+            <p className="text-sm text-slate-700">All replies used. Nothing more can be sent from this link.</p>
           ) : (
-            <form action={respondToAlert.bind(null, token)} className="mt-3 flex flex-col gap-3">
-              <label className="text-sm font-medium text-slate-800">
-                What did you do? (optional)
-                <textarea name="note" rows={3} maxLength={500} placeholder="e.g. Drum loaded in Tank 2 at 14:20" className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-base text-slate-900" />
+            <form action={respondToAlert.bind(null, token)} className="flex flex-col gap-2">
+              <label htmlFor="note" className="text-sm font-medium">
+                Note <span className="font-normal text-slate-500">(optional, write before tapping)</span>
               </label>
-              <p className="-mt-1 text-sm text-slate-500">Write the note first, then tap a button.</p>
-              {CHOICES.map((c) => {
-                const left = ANSWER_LIMIT - used(c.answer);
-                return left > 0 ? (
-                  <button
-                    key={c.answer}
-                    name="answer"
-                    value={c.answer}
-                    className={`flex min-h-14 w-full items-center justify-between rounded-lg px-4 text-lg font-semibold text-(--on-solid) focus-visible:outline-3 focus-visible:outline-offset-2 ${c.btn}`}
-                  >
-                    <span>{c.icon} {c.label}</span>
-                    <span className="text-sm font-normal opacity-90">{left} of {ANSWER_LIMIT} left</span>
-                  </button>
-                ) : (
-                  <button key={c.answer} type="button" disabled className="flex min-h-14 w-full cursor-not-allowed items-center justify-between rounded-lg border border-slate-200 bg-slate-100 px-4 text-lg font-semibold text-slate-500">
-                    <span>{c.icon} {c.label}</span>
-                    <span className="text-sm font-normal">🔒 Locked</span>
-                  </button>
-                );
-              })}
+              <textarea
+                id="note"
+                name="note"
+                rows={2}
+                maxLength={500}
+                placeholder="e.g. Drum loaded in Tank 2 at 14:20"
+                className="w-full rounded-md border border-slate-300 bg-white p-2 text-sm"
+              />
+              <div className="mt-1 grid grid-cols-3 gap-2">
+                {ANSWERS.map((a) =>
+                  left(a) > 0 ? (
+                    <button
+                      key={a}
+                      name="answer"
+                      value={a}
+                      className={`flex min-h-11 flex-col items-center justify-center rounded-md px-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                        a === "ACK" ? "bg-slate-900 text-white hover:bg-slate-700" : "border border-slate-300 bg-white hover:bg-slate-100"
+                      }`}
+                    >
+                      {ANSWER_LABEL[a]}
+                      <span className="text-[11px] font-normal opacity-70">{left(a)} left</span>
+                    </button>
+                  ) : (
+                    <button key={a} type="button" disabled className="flex min-h-11 cursor-not-allowed flex-col items-center justify-center rounded-md border border-slate-200 bg-slate-100 px-2 text-sm text-slate-400">
+                      {ANSWER_LABEL[a]}
+                      <span className="text-[11px]">Locked</span>
+                    </button>
+                  ),
+                )}
+              </div>
             </form>
           )}
         </section>
 
         {taps.length > 0 && (
-          <section className={`${CARD} p-5`}>
-            <h2 className="text-base font-semibold text-slate-900">Replies so far</h2>
-            <ol className="mt-3 flex flex-col gap-3">
+          <section className={`${CARD} px-4 py-3`}>
+            <h2 className="text-xs font-medium text-slate-500">Replies so far</h2>
+            <ol className="mt-1 flex flex-col gap-1 text-sm">
               {taps.map((t, i) => (
-                <li key={i} className="border-l-2 border-slate-300 pl-3">
-                  <p className="text-sm font-medium text-slate-900">
-                    {CHOICES.find((c) => c.answer === t.answer)?.label} · <span className="font-normal text-slate-600">{fmtDateTime(new Date(t.at))}</span>
-                  </p>
-                  {t.note && <p className="mt-0.5 text-sm text-slate-700">{t.note}</p>}
+                <li key={i} className="text-slate-800">
+                  {ANSWER_LABEL[t.answer]} <span className="text-xs text-slate-500">· {fmtDateTime(new Date(t.at))}</span>
+                  {t.note && <span className="text-slate-600"> – {t.note}</span>}
                 </li>
               ))}
             </ol>

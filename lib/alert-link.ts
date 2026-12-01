@@ -26,3 +26,4 @@ export type AnswerTap = { answer: Answer; at: string; note: string | null };
 export function answerTaps(json: unknown): AnswerTap[] {
   return Array.isArray(json) ? json.filter((t): t is AnswerTap => !!t && ANSWERS.includes(t.answer) && typeof t.at === "string") : [];
 }
+export const ANSWER_LABEL: Record<Answer, string> = { ACK: "Received", DONE: "Action taken", HELP: "Need help" };

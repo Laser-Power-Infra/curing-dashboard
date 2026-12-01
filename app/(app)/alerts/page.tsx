@@ -8,6 +8,7 @@ import type { AlertStatus, AlertTrigger } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 import { PAGE_SIZE, pageOf } from "@/lib/table";
 import { TRIGGER_LABEL } from "@/lib/alert-labels";
+import { ANSWER_LABEL, answerTaps } from "@/lib/alert-link";
 
 // Not the shared StatusChip: there "FAILED" means a failed hot set, here it means a message that did not go out.
 const DELIVERY: Record<AlertStatus, { label: string; tone: Tone }> = {
@@ -154,7 +155,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
 
       <Table server={{ total, page, pageSize: PAGE_SIZE, q: null, filters: {} }}>
           <thead>
-            <tr><th>Sent / queued</th><th>Alert</th><th>Level</th><th>Person</th><th>Number</th><th>Delivery</th><th>Tries</th><th>Message</th></tr>
+            <tr><th>Sent / queued</th><th>Alert</th><th>Level</th><th>Person</th><th>Number</th><th>Delivery</th><th>Tries</th><th>Reply</th><th>Message</th></tr>
           </thead>
           <tbody>
             {alerts.map((a) => (
@@ -171,6 +172,21 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
                   {a.error && <div className="mt-1 max-w-64 text-xs font-medium text-red-800">{a.error}</div>}
                 </td>
                 <td className="tabular-nums">{a.attempts}</td>
+                <td className="min-w-48">
+                  {answerTaps(a.answers).length ? (
+                    <ol className="flex flex-col gap-1.5 text-sm">
+                      {answerTaps(a.answers).map((t, i) => (
+                        <li key={i}>
+                          <Chip tone={t.answer === "HELP" ? "red" : t.answer === "DONE" ? "blue" : "green"}>{ANSWER_LABEL[t.answer]}</Chip>{" "}
+                          <span className="whitespace-nowrap text-xs text-slate-600">{fmtDateTime(new Date(t.at))}</span>
+                          {t.note && <div className="text-slate-800">“{t.note}”</div>}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <span className="text-slate-500">No reply</span>
+                  )}
+                </td>
                 <td className="min-w-64">
                   <details>
                     <summary className="flex min-h-11 cursor-pointer items-center text-blue-700 underline">Show message</summary>
