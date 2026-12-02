@@ -24,8 +24,9 @@ set -eu
 : "${CURING_SERVER:?CURING_SERVER is not set in the ofelia container}"
 : "${CURING_API_KEY:?CURING_API_KEY is not set in the ofelia container}"
 
-body=/tmp/curing-job-body.json
-raw=/tmp/curing-sfg-raw.json
+# Per-run names: the 10-minute card run (job "curing-card") can overlap the hourly run.
+body=/tmp/curing-job-body.$$.json
+raw=/tmp/curing-sfg-raw.$$.json
 trap 'rm -f "$raw" "$body"' EXIT
 
 # Credential probe: GET authenticates but does NOT run the job.

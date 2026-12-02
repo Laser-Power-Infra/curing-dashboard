@@ -18,6 +18,7 @@ const NAV = [
   { sub: true, href: "/curing", label: "Curing log" },
   { sub: true, href: "/tests", label: "Hot set test" },
   { sub: true, href: "/transfers", label: "Ready to send" },
+  { sub: true, href: "/transfer-card", label: "Transfer card" },
   { sub: true, href: "/boiler", label: "Boiler log" },
   { sub: true, href: "/unload", label: "Unload entry" },
   { sub: true, href: "/alerts", label: "Alerts" },

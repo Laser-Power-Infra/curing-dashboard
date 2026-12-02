@@ -36,10 +36,14 @@
 //
 // SFG production sync – the scheduler script curing-sfg-sync.sh POSTs rows of the SFG Dashboard API table
 // oracle_itx_recent to /api/jobs/sfg as { "rows": [ … ] }; services/sfg-sync.ts keeps the Sioplas drum receipts.
+//
+// KGP HT Core Transfer Card – the scheduler POSTs /api/jobs/card every 10 minutes; the card is made once a day, on the
+// first call at or after settings card.runAt (08:41 IST). Every other call is a quick "skipped" (services/transfer-card.ts).
 import { createHash, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { sheetSync } from "@/services/sheet-sync";
 import { sfgSync } from "@/services/sfg-sync";
+import { cardJob } from "@/services/transfer-card";
 import { alertJobFailure, boilerWatch, curingLogWatch, drumSync, mdSummary, rulesJob, type JobResult } from "@/services/jobs";
 
 export const maxDuration = 300; // the sheet sync reads six tabs and re-runs every rule
@@ -48,6 +52,7 @@ const JOBS: Record<string, { name: string; run: (body: unknown) => Promise<JobRe
   sync: { name: "SHEET_SYNC", run: () => sheetSync() },
   w1: { name: "W1_DRUM_SYNC", run: drumSync },
   sfg: { name: "SFG_PRODUCTION_SYNC", run: sfgSync },
+  card: { name: "TRANSFER_CARD", run: () => cardJob() },
   w2: { name: "W2_MISSING_CHECK", run: rulesJob("job:W2") },
   w3: { name: "W3_CURING_LOG_WATCH", run: curingLogWatch },
   w4: { name: "W4_TEST_WATCH", run: rulesJob("job:W4") },

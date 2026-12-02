@@ -657,6 +657,9 @@ model Requisition {
   receivedAt   DateTime?         @db.Timestamptz(3)
   totalLengthM Decimal?          @db.Decimal(12, 2)
   remarks      String?
+  /// Filled by logistics in the app (KGP HT Core Transfer Card guide §8).
+  lorryNo      String?
+  loadingAt    DateTime?         @db.Timestamptz(3)
 
   curingLogs CuringLog[]
 
@@ -788,6 +791,28 @@ model Setting {
   updatedBy   String?
 
   @@map("settings")
+}
+
+/// The daily KGP HT Core Transfer Card (MD guide v1, 30-Nov-2026): one row per generated PDF.
+/// First card of a day is Rev 1 (the 08:41 run); "Generate now" adds Rev 2, 3 …
+model TransferCard {
+  id          String   @id @default(cuid())
+  cardDate    DateTime @db.Date // IST day the card is for
+  rev         Int
+  pdf         Bytes
+  /// Totals as printed: transfer today / next to transfer, drums and metres.
+  s1Drums     Int
+  s1M         Decimal  @db.Decimal(12, 2)
+  s2Drums     Int
+  s2M         Decimal  @db.Decimal(12, 2)
+  generatedAt DateTime @default(now()) @db.Timestamptz(3)
+  generatedBy String // "job:card" or the user email
+  /// SENT, SKIPPED (mail not configured) or FAILED, with the reason.
+  mailStatus  String?
+  mailError   String?
+
+  @@unique([cardDate, rev])
+  @@map("transfer_cards")
 }
 
 /// One row per background job run (W0–W7)

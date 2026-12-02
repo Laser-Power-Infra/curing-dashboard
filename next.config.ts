@@ -4,6 +4,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Dev only: lets the dev server be opened from the LAN address.
   allowedDevOrigins: ["192.168.1.200",'172.17.240.1'],
+  // The transfer card PDF reads its font files at run time (services/transfer-card-pdf.tsx).
+  outputFileTracingIncludes: { "/**": ["./assets/fonts/*.ttf"] },
   turbopack: {
     rules: {
       "*.css": {

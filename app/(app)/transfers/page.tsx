@@ -10,6 +10,7 @@ import { DrumInfo, StatusChip } from "@/components/ui/server";
 import { ActionForm } from "@/components/action-form";
 import { cancelRequisition, markDispatched, raiseRequisition } from "@/actions/transfers";
 import { getT } from "@/lib/i18n";
+import { lengthOf, readyToSend } from "@/services/ready-to-send";
 
 const HOLD_REASON = "Failed hot set – must be re-cured and pass before it can be sent";
 
@@ -23,11 +24,8 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
   const latest = (r: { cycleNo: number; drum: { curingLogs: { cycleNo: number }[] } | null }) => !r.drum?.curingLogs.some((c) => c.cycleNo > r.cycleNo);
 
   const [passedAll, failed, open, sent] = await Promise.all([
-    // shortcut: the whole ready list is loaded and sorted here because "passed at" lives on the test row; page it if it ever grows past a few hundred drums.
-    prisma.curingLog.findMany({
-      where: { ...scope, testResult: "PASS", sentDate: null, requisitionId: null },
-      include: { drum, hotSetTests: { where: { result: "PASS" }, orderBy: { testedAt: "desc" }, take: 1 } },
-    }),
+    // shortcut: the whole ready list is loaded and sorted because "passed at" lives on the test row; page it if it ever grows past a few hundred drums.
+    readyToSend(),
     prisma.curingLog.findMany({
       where: { ...scope, testResult: "FAIL", sentDate: null },
       include: { drum },
@@ -41,17 +39,13 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
   const buckets = settings.ageingBucketsHours;
   const bucketLabel = (i: number) => (i === buckets.length ? `> ${buckets[i - 1]} h` : `${i ? buckets[i - 1] : 0}–${buckets[i]} h`);
   const bucketTone = (i: number): Tone => (i === 0 ? "green" : i === buckets.length ? "red" : "amber");
-  const len = (r: { lengthM: unknown; drum: { lengthM: unknown } | null }) => Number(r.lengthM ?? r.drum?.lengthM ?? 0);
+  const len = lengthOf;
 
-  const ready = passedAll
-    .filter(latest)
-    .map((r) => {
-      const passedAt = r.hotSetTests[0]?.testedAt ?? r.curingEndAt ?? r.createdAt;
-      const age = hoursBetween(passedAt, now);
-      const bucket = buckets.findIndex((b) => age < b);
-      return { ...r, passedAt, age, bucket: bucket === -1 ? buckets.length : bucket };
-    })
-    .sort((a, b) => a.passedAt.getTime() - b.passedAt.getTime());
+  const ready = passedAll.map((r) => {
+    const age = hoursBetween(r.passedAt, now);
+    const bucket = buckets.findIndex((b) => age < b);
+    return { ...r, age, bucket: bucket === -1 ? buckets.length : bucket };
+  });
   const ageFilter = typeof sp.age === "string" && sp.age !== "" ? Number(sp.age) : null;
   const shown = ageFilter == null ? ready : ready.filter((r) => r.bucket === ageFilter);
   // A failed cycle that already has a re-cure after it is no longer the drum's latest result.

@@ -1,15 +1,17 @@
 // Print-friendly transfer requisition (guide 6.6).
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { viewer } from "@/lib/auth";
-import { fmtDateTime, fmtKm, fmtM } from "@/lib/format";
-import { LinkButton } from "@/components/ui";
+import { can, viewer } from "@/lib/auth";
+import { fmtDateTime, fmtKm, fmtM, toIstInput } from "@/lib/format";
+import { Field, Input, LinkButton } from "@/components/ui";
+import { ActionForm } from "@/components/action-form";
+import { saveLorry } from "@/actions/transfer-card";
 import { DrumInfo, StatusChip } from "@/components/ui/server";
 import { PrintButton } from "@/components/transfers/print-button";
 import { getT } from "@/lib/i18n";
 
 export default async function RequisitionPage({ params }: { params: Promise<{ id: string }> }) {
-  await viewer();
+  const user = await viewer();
   const { id } = await params;
   const req = await prisma.requisition.findUnique({
     where: { id },
@@ -34,7 +36,17 @@ export default async function RequisitionPage({ params }: { params: Promise<{ id
         <div><dt className="text-xs text-slate-600">{t("Raised")}</dt><dd>{fmtDateTime(req.raisedAt)}</dd></div>
         <div><dt className="text-xs text-slate-600">{t("Raised by")}</dt><dd className="break-all">{req.raisedBy ?? "–"}</dd></div>
         <div><dt className="text-xs text-slate-600">{t("Dispatched")}</dt><dd>{fmtDateTime(req.dispatchedAt)}</dd></div>
+        <div><dt className="text-xs text-slate-600">{t("Lorry no")}</dt><dd>{req.lorryNo ?? "–"}</dd></div>
+        <div><dt className="text-xs text-slate-600">{t("Loading time")}</dt><dd>{fmtDateTime(req.loadingAt)}</dd></div>
       </dl>
+      {/* Logistics fills these for the transfer card (MD guide v1 §8). */}
+      {can(user, "transfer") && req.status !== "CANCELLED" && (
+        <ActionForm action={saveLorry} submit={t("Save lorry details")} className="no-print mb-4 flex flex-wrap items-end gap-3">
+          <input type="hidden" name="id" value={req.id} />
+          <Field id="lorryNo" label={t("Lorry no")}><Input id="lorryNo" name="lorryNo" defaultValue={req.lorryNo ?? ""} placeholder="WB 23 A 1234" maxLength={20} /></Field>
+          <Field id="loadingAt" label={t("Loading time")}><Input id="loadingAt" name="loadingAt" type="datetime-local" defaultValue={toIstInput(req.loadingAt)} /></Field>
+        </ActionForm>
+      )}
 
       {!req.curingLogs.length ? (
         <p className="rounded-md border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">

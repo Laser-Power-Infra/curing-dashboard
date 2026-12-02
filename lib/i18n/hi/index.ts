@@ -18,6 +18,7 @@ import settings from "./settings";
 import home from "./home";
 import help from "./help";
 import timeline from "./timeline";
+import card from "./card";
 import overrides from "./overrides";
 
-export const HI: Record<string, string> = { ...common, ...shared, ...boiler, ...tracker, ...transfers, ...unload, ...login, ...drums, ...curing, ...tests, ...home, ...help, ...timeline, ...office, ...analysis, ...alerts, ...settings, ...overrides };
+export const HI: Record<string, string> = { ...common, ...shared, ...boiler, ...tracker, ...transfers, ...unload, ...login, ...drums, ...curing, ...tests, ...home, ...help, ...timeline, ...office, ...analysis, ...alerts, ...settings, ...card, ...overrides };
