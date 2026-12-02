@@ -7,7 +7,8 @@ import { getSettings } from "@/lib/settings";
 import { drumScope } from "@/lib/scope";
 import { compliance, passRate, shiftOf } from "@/services/rules";
 import { fmtDateTime, fmtDuration, fmtKm, fmtM, fmtPct, hoursBetween, istDay } from "@/lib/format";
-import { Banner, Card, Chip, EmptyState, KpiTile, PageHeader, STATUS, Table, type Tone } from "@/components/ui";
+import { Icon } from "@/components/ui/icons";
+import { Banner, Card, Chip, EmptyState, KpiTile, PageHeader, STATUS, Table, type Tone, SEG, segItem } from "@/components/ui";
 import { one, qs, sentSince, type SP } from "@/components/drums/shared";
 import { HISTORICAL } from "@/services/sheet-import";
 import { getT } from "@/lib/i18n";
@@ -138,8 +139,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       <PageHeader title={t("Office overview")} sub={t("As of {at} IST", { at: fmtDateTime(now) })} />
 
       {sentEarly.length > 0 && (
-        <div role="alert" className="rounded-lg border-2 border-st-red bg-red-50 px-4 py-3 text-sm text-red-900">
-          <p className="text-base font-bold text-st-red">
+        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-[13px] leading-5 text-red-800">
+          <p className="flex items-start gap-2 font-(family-name:--font-outfit) text-base font-semibold text-red-800">
+            <Icon name="alert" className="mt-0.5 size-5 text-st-red" />
             {t(sentEarly.length === 1 ? "Test se pehle bheja / Sent before test – {n} drum in the last 30 days" : "Test se pehle bheja / Sent before test – {n} drums in the last 30 days", { n: sentEarly.length })}
           </p>
           <p className="mt-1">
@@ -184,15 +186,13 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </Banner>
       )}
 
-      <nav aria-label={t("Line")} className="flex gap-1 overflow-x-auto">
+      <nav aria-label={t("Line")} className={SEG}>
         {[{ code: undefined as string | undefined, name: t("All lines") }, ...allLines].map((l) => (
           <Link
             key={l.code ?? "all"}
             href={`/office${qs({ line: l.code })}`}
             aria-current={l.code === line ? "page" : undefined}
-            className={`flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-700 ${
-              l.code === line ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-100"
-            }`}
+            className={segItem(l.code === line)}
           >
             {l.name}
           </Link>

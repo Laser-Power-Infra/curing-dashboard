@@ -6,7 +6,8 @@ import { getSettings } from "@/lib/settings";
 import { drumScope } from "@/lib/scope";
 import { fmtDateOnly, fmtPct, hoursBetween, istDay, sizeTag } from "@/lib/format";
 import { isCheckEntry, reasonChecks } from "@/lib/concerns";
-import { Card, Chip, EmptyState, PageHeader } from "@/components/ui";
+import { Card, Chip, EmptyState, PageHeader, SEG, segItem } from "@/components/ui";
+import { Icon } from "@/components/ui/icons";
 import { ReasonPills } from "@/components/concerns";
 import { one, type SP } from "@/components/drums/shared";
 import { getT, say } from "@/lib/i18n";
@@ -106,17 +107,17 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
   return (
     <div className="space-y-4">
       <PageHeader title={t("Failure analysis")} sub={t("Possible reasons for each failed drum, and fail % by group.")}>
-        <nav aria-label={t("Period")} className="flex gap-1">
+        <nav aria-label={t("Period")} className={SEG}>
           {PERIODS.map((p) => (
-            <Link key={p} href={`/analysis?days=${p}`} aria-current={p === days ? "page" : undefined} className={`flex min-h-11 items-center rounded-md border px-3 text-sm font-medium ${p === days ? "border-blue-700 bg-blue-700 text-(--on-solid)" : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"}`}>
+            <Link key={p} href={`/analysis?days=${p}`} aria-current={p === days ? "page" : undefined} className={segItem(p === days)}>
               {t("{n} days", { n: p })}
             </Link>
           ))}
         </nav>
       </PageHeader>
 
-      <p role="note" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-        {((p) => <>{p[0]}<strong>{p[1]}</strong>{p[2]}</>)(t("These are *possible* reasons, not proof: {fails} of {n} first tests failed in the last {days} days. Patterns firm up as data grows. Rows marked “Check entry” are kept out of the percentages until Suvajit confirms the result.", { fails: firstFails, n: first.length, days }).split("*"))}
+      <p role="note" className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-[13px] leading-5 text-slate-900"><Icon name="info" className="mt-px size-5 text-blue-700" /><span>
+        {((p) => <>{p[0]}<strong>{p[1]}</strong>{p[2]}</>)(t("These are *possible* reasons, not proof: {fails} of {n} first tests failed in the last {days} days. Patterns firm up as data grows. Rows marked “Check entry” are kept out of the percentages until Suvajit confirms the result.", { fails: firstFails, n: first.length, days }).split("*"))}</span>
       </p>
 
       <Card title={t("Failed drums – possible reasons (last {days} days)", { days })}>
@@ -125,7 +126,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs text-slate-600">
+              <thead className="bg-slate-100 text-left text-xs font-medium text-slate-600">
                 <tr><th className="px-2 py-2">{t("Lot / Drum")}</th><th className="px-2 py-2">{t("Tested")}</th><th className="px-2 py-2">{t("Product")}</th><th className="px-2 py-2">{t("Possible reasons")}</th></tr>
               </thead>
               <tbody>
@@ -134,7 +135,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
                   return (
                     <tr key={c.t.id} className="border-t border-slate-100 align-top">
                       <td className="px-2 py-2 whitespace-nowrap">
-                        <Link href={`/drums/${c.d.id}`} className="font-medium text-blue-700 underline">{[c.l.lotNo, c.d.drumNo].filter(Boolean).join(" / ")}</Link>
+                        <Link href={`/drums/${c.d.id}`} className="font-mono font-medium text-blue-700 underline">{[c.l.lotNo, c.d.drumNo].filter(Boolean).join(" / ")}</Link>
                         {c.l.cycleNo > 1 && <span className="block text-xs text-slate-600">{t("retest, cycle {n}", { n: c.l.cycleNo })}</span>}
                       </td>
                       <td className="px-2 py-2 whitespace-nowrap">{fmtDateOnly(istDay(c.t.testedAt))} · {c.failed ? <Chip tone="red">{t("Fail")}</Chip> : <Chip tone="green">{t("Pass")}</Chip>}</td>
@@ -169,7 +170,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
                       <li key={r.label} className="grid grid-cols-[minmax(8rem,12rem)_1fr] items-center gap-2 text-[13px]">
                         <span className="truncate text-slate-800" title={r.label}>{r.label}</span>
                         <span className="flex items-center gap-2">
-                          <span className={`h-3.5 rounded-sm ${top > 0 && r.pct === top ? "bg-st-red" : "bg-st-blue"}`} style={{ width: `${top ? Math.max(1, (r.pct / top) * 70) : 1}%` }} />
+                          <span className={`h-2 rounded-full ${top > 0 && r.pct === top ? "bg-st-red" : "bg-st-blue"}`} style={{ width: `${top ? Math.max(1, (r.pct / top) * 70) : 1}%` }} />
                           <span className="tabular-nums text-slate-900">{fmtPct(r.pct)}</span>
                           <span className="text-xs text-slate-600">{t("of {n} drums", { n: r.n })}</span>
                         </span>

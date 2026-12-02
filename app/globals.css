@@ -75,6 +75,81 @@
   --color-st-navy: #1a2d48;
 }
 
+/* ---------------------------------------------------------------------------------------------
+   New look (2-Dec design reference): green primary, green-grey surfaces, Outfit headings, Geist text.
+   It is a skin: the palette is swapped on the shell and on every page except the Curing Control
+   Tower (its layout marks itself data-classic), so that page keeps the MD's approved design. */
+:is(.skin, #main:not(:has(> [data-classic]))) {
+  font-family: var(--font-geist), var(--font-hindi), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 0.75rem;
+  & :is(h1, h2, h3) {
+    font-family: var(--font-outfit), var(--font-hindi), ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.01em;
+  }
+}
+:root:not([data-theme="dark"]) :is(.skin, #main:not(:has(> [data-classic]))) {
+  --color-slate-50: #f8faf8;
+  --color-slate-100: #f2f4f2;
+  --color-slate-200: #dce2db;
+  --color-slate-300: #becabc;
+  --color-slate-400: #8f9a8e;
+  --color-slate-500: #6f7a6e;
+  --color-slate-600: #4d574d;
+  --color-slate-700: #3f493f;
+  --color-slate-800: #2a302b;
+  --color-slate-900: #191c1b;
+  /* blue is the accent in the markup (buttons, links, focus): it is the green primary now */
+  --color-blue-50: #e3f6e4;
+  --color-blue-200: #a9d8ac;
+  --color-blue-600: #15803d;
+  --color-blue-700: #00652c;
+  --color-blue-800: #0b4f25;
+  --color-blue-900: #14371d;
+  --color-green-50: #eef8ef;
+  --color-green-100: #c4edc6;
+  --color-green-200: #a9d8ac;
+  --color-green-300: #86c58b;
+  --color-green-600: #15803d;
+  --color-green-700: #00652c;
+  --color-green-800: #14371d;
+  --color-green-900: #0e2a15;
+  --color-red-50: #fff1ef;
+  --color-red-100: #ffdad6;
+  --color-red-200: #f7c0ba;
+  --color-red-300: #ee9c95;
+  --color-red-400: #de6a63;
+  --color-red-600: #ba1a1a;
+  --color-red-700: #a51616;
+  --color-red-800: #93000a;
+  --color-red-900: #690005;
+  --color-amber-50: #fff3eb;
+  --color-amber-100: #ffdbca;
+  --color-amber-200: #f5c4a6;
+  --color-amber-500: #c96a1a;
+  --color-amber-900: #532200;
+  --color-amber-950: #3a1800;
+  --color-st-red: #ba1a1a;
+  --color-st-amber: #903f00;
+  --color-st-green: #00652c;
+}
+:root[data-theme="dark"] :is(.skin, #main:not(:has(> [data-classic]))) {
+  --color-blue-50: #0f2418;
+  --color-blue-200: #1f4d31;
+  --color-blue-600: #3fb968;
+  --color-blue-700: #56d07f;
+  --color-blue-800: #86e0a3;
+  --color-blue-900: #b4efc6;
+  --color-green-100: #1f4d31;
+  --color-red-100: #5c2428;
+  --color-amber-100: #5a4416;
+  /* the "blue" status chip keeps a real blue */
+  --color-sky-100: #1c3157;
+  --color-sky-800: #9cc4ff;
+}
+
 body {
   background: var(--color-slate-50);
   color: var(--color-slate-900);
@@ -84,7 +159,8 @@ body {
 
 /* The window itself never scrolls: #main does. A list table that is a direct child of #main
    takes the height that is left and scrolls its own rows; everything else keeps its height. */
-#main > * {
+#main > *,
+#main > [data-classic] > * {
   flex-shrink: 0;
 }
 #main > [data-fit] {

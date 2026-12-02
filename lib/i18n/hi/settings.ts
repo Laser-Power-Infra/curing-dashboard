@@ -28,7 +28,7 @@ const settings: Record<string, string> = {
   // General
   "Test mode": "Test mode",
   "Test mode is ON": "Test mode चालू है",
-  "WhatsApp alerts go only to the test numbers below and are labelled [TEST].": "WhatsApp alerts सिर्फ़ नीचे के test numbers पर जाते हैं और उन पर [TEST] लिखा होता है।",
+  "WhatsApp alerts go only to the test numbers below.": "WhatsApp alerts सिर्फ़ नीचे के test numbers पर जाते हैं।",
   "Switch test mode OFF": "Test mode बंद करें",
   "Switch test mode OFF? From now on the dashboard sends REAL WhatsApp messages to plant staff and the MD. The MD must have approved this first.":
     "Test mode बंद करें? अब से dashboard plant staff और MD को असली WhatsApp message भेजेगा। MD की मंज़ूरी पहले ज़रूरी है।",

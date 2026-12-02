@@ -89,6 +89,38 @@ export function boilerEntryText(e: BoilerEntry): string {
     .join(" ");
 }
 
+const dayMonth = (d: Date) => `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]}`;
+
+/** Weekly Boiler Temp Log summary for the 7 days starting `from` (UTC midnight, as @db.Date): spoken Hinglish like boilerEntryText. */
+export function boilerWeekText(from: Date, rows: BoilerEntry[]): string {
+  const days = Array.from({ length: 7 }, (_, i) => new Date(from.getTime() + i * 86_400_000));
+  const head = `Boiler Temp Log ka hafte ka summary, ${dayMonth(days[0])} se ${dayMonth(days[6])} tak.`;
+  if (!rows.length) return `${head} Is hafte ek bhi reading nahi li gayi.`;
+  const logged = new Set(rows.map((r) => r.date.getTime()));
+  const missed = days.filter((d) => !logged.has(d.getTime()));
+  const tanks = (["tank1C", "tank2C", "tank3C"] as const).map((k, i) => {
+    const v = rows.map((r) => r[k]).filter((x) => x != null && x !== "").map(Number);
+    if (!v.length) return `Tank ${i + 1} ki koi reading nahi hai`;
+    return `Tank ${i + 1} ka average ${Math.round(v.reduce((a, b) => a + b, 0) / v.length)} degree, sabse kam ${Math.min(...v)} aur sabse zyada ${Math.max(...v)} degree`;
+  });
+  const fuels = new Map<string, number>();
+  for (const r of rows) {
+    const f = r.fuel?.trim() || "";
+    fuels.set(f, (fuels.get(f) ?? 0) + 1);
+  }
+  const named = [...fuels].filter(([f]) => f);
+  return [
+    head,
+    `7 mein se ${7 - missed.length} din reading li gayi, kul ${rows.length} reading.`,
+    `Water tank ka temperature: ${tanks.join(". ")}.`,
+    named.length ? `Boiler ${named.map(([f, n]) => `${n} baar ${f} par`).join(" aur ")} chal raha tha.` : "",
+    fuels.get("") ? `${fuels.get("")} reading mein yeh nahi likha hai ki boiler Wood par tha ya Diesel par.` : "",
+    missed.length ? `${missed.map(dayMonth).join(", ")} ko koi reading nahi li gayi.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** One grouped message for one person and one trigger. */
 export function renderAlert(trigger: AlertTrigger, level: number | null, items: AlertItem[]): string {
   const t = T[trigger];

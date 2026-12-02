@@ -60,42 +60,43 @@ export default async function TestsPage({ searchParams }: { searchParams: Promis
       <PageHeader title={t("Hot set test")} sub={t("Drums out of curing that still need a result, most urgent first")} />
 
       <section className="mb-6">
-        <h2 className="mb-2 text-sm font-semibold text-slate-900">{t("Tests due")}{dueAll.length === QUEUE_MAX && ` – ${t("first {n}", { n: QUEUE_MAX })}`}</h2>
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">{t("Tests due")} ({due.length}){dueAll.length === QUEUE_MAX && ` – ${t("first {n}", { n: QUEUE_MAX })}`}</h2>
         {due.length === 0 ? (
           <EmptyState>{t("No tests due right now")}</EmptyState>
         ) : (
-          <Table>
-            <thead>
-              <tr><th>{t("Test due")}</th><th></th><th>{t("Lot no")}</th><th>{t("Drum no")}</th><th>{t("Party / Item")}</th><th>{t("Length")}</th><th>{t("Curing ended")}</th><th></th></tr>
-            </thead>
-            <tbody>
-              {due.map((r) => {
-                const overdue = r.testDueAt != null && r.testDueAt.getTime() < overdueFrom;
-                return (
-                  <tr key={r.id} className={overdue ? "bg-red-50" : undefined}>
-                    <td className="whitespace-nowrap font-medium">{fmtDateTime(r.testDueAt)}</td>
-                    <td>
+          // One card per drum waiting for its result (the same fields the list had).
+          <ul className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
+            {due.map((r) => {
+              const overdue = r.testDueAt != null && r.testDueAt.getTime() < overdueFrom;
+              return (
+                <li key={r.id} className={`flex flex-col justify-between gap-3 rounded-lg border bg-white p-4 shadow-sm ${overdue ? "border-red-300" : "border-slate-200"}`}>
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-sm font-medium text-slate-900">
+                        {t("Lot no")} {r.lotNo ?? "–"} · {t("Drum no")} {r.drumId ? <Link href={`/drums/${r.drumId}`} className="text-blue-700 underline">{r.coreDrumNo}</Link> : r.coreDrumNo}
+                      </span>
                       {overdue ? <Chip tone="red">{t("Test overdue")}</Chip>
                         : r.testDueAt && r.testDueAt <= now ? <Chip tone="amber">{t("Due now")}</Chip>
                         : r.testDueAt ? <Chip>{t("Not due yet")}</Chip>
                         : <Chip tone="red">{t("No recipe")}</Chip>}
-                    </td>
-                    <td>{r.lotNo ?? "–"}</td>
-                    <td>{r.drumId ? <Link href={`/drums/${r.drumId}`} className="font-medium text-blue-700 underline">{r.coreDrumNo}</Link> : r.coreDrumNo}</td>
-                    <td><DrumInfo drum={r.drum ?? null} /></td>
-                    <td className="whitespace-nowrap">{fmtM(r.lengthM)}</td>
-                    <td className="whitespace-nowrap">{fmtDateTime(r.curingEndAt)}</td>
-                    <td>{mayWrite && <LinkButton href={`/tests/new?log=${r.id}`} className="whitespace-nowrap">{t("Enter result")}</LinkButton>}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
+                    </div>
+                    <DrumInfo drum={r.drum ?? null} />
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-mono text-xs text-slate-600">
+                      <dt>{t("Test due")}</dt><dd className="text-right font-medium text-slate-900">{fmtDateTime(r.testDueAt)}</dd>
+                      <dt>{t("Curing ended")}</dt><dd className="text-right">{fmtDateTime(r.curingEndAt)}</dd>
+                      <dt>{t("Length")}</dt><dd className="text-right">{fmtM(r.lengthM)}</dd>
+                    </dl>
+                  </div>
+                  {mayWrite && <LinkButton href={`/tests/new?log=${r.id}`} className="w-full">{t("Enter result")}</LinkButton>}
+                </li>
+              );
+            })}
+          </ul>
         )}
       </section>
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold text-slate-900">{t("Results")}</h2>
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">{t("Results")} ({total})</h2>
         <Table server={{ total, page, pageSize: PAGE_SIZE, q, filters: head.filters }}>
             <thead>
               <tr><th>{t("Tested")}</th><th>{t("Result")}</th><th>{t("Lot no")}</th><th>{t("Drum no")}</th><th>{t("Party / Item")}</th><th>{t("Sample end")}</th><th>{t("Test type")}</th><th>{t("Hot set %")}</th><th>{t("Permanent set %")}</th><th>{t("Tested by")}</th></tr>

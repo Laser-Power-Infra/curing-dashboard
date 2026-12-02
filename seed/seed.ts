@@ -150,7 +150,7 @@ const settings: { key: string; value: unknown; description: string }[] = [
   { key: "rules.lineRunningWindowHours", value: 4, description: "Rule 8: line counts as running if a drum was unloaded in this window (proposed – Mukesh to confirm)" },
   { key: "data.staleFeedHours", value: 2, description: "Show the data health banner if the drum feed is older than this" },
   { key: "alerts.enabledFrom", value: null, description: "Only drums unloaded on/after this ISO date-time can create alerts. Set at go-live." },
-  { key: "alerts.testMode", value: true, description: "true = alerts go only to alerts.testNumbers and are labelled [TEST]. MD approval needed to switch off." },
+  { key: "alerts.testMode", value: true, description: "true = alerts go only to alerts.testNumbers. MD approval needed to switch off." },
   { key: "alerts.testNumbers", value: [], description: "WhatsApp numbers (E.164) that receive alerts in test mode" },
   { key: "alerts.whatsappRoute", value: null, description: "SHEET or API – to be decided (open point 3)" },
   { key: "alerts.maxSendAttempts", value: 3, description: "Retries before an alert is marked FAILED" },

@@ -7,7 +7,7 @@ import { itemSize } from "@/services/sheet-import";
 import { runAll } from "@/services/rules/run";
 import { escalate, type Condition } from "@/services/alerts/escalate";
 import { sendMessage } from "@/services/alerts/send";
-import { renderAlert } from "@/services/alerts/templates";
+import { boilerWeekText, renderAlert } from "@/services/alerts/templates";
 import type { Prisma } from "@/generated/prisma/client";
 import { shiftCovered } from "@/lib/boiler-cover";
 import { shiftWindow } from "@/lib/shifts";
@@ -261,6 +261,30 @@ export async function mdSummary(): Promise<JobResult> {
   let alerts = 0;
   for (const r of md) alerts += (await sendMessage({ trigger: "DAILY_MD_SUMMARY", person: r.person, text }, settings)).length;
   return { rowsRead: yDrums.length, rowsChanged: 0, alerts };
+}
+
+// ---------------------------------------------------------------------------
+// W8 – weekly Boiler Temp Log summary to the BOILER_LOG_ENTRY rule's recipients (Rakhi).
+// Called every morning; sends once, for the last full Monday–Sunday week, so a failed Monday run catches up.
+// ---------------------------------------------------------------------------
+export async function boilerWeekly(): Promise<JobResult> {
+  const settings = await getSettings();
+  const today = istDay(new Date());
+  const from = new Date(today.getTime() - (((today.getUTCDay() + 6) % 7) + 7) * 24 * HOUR);
+  const ref = `Boiler week from ${fmtDateOnly(from)}`;
+  const skip = (skipped: string): JobResult => ({ rowsRead: 0, rowsChanged: 0, alerts: 0, details: { skipped } });
+  const rule = await prisma.escalationRule.findFirst({
+    where: { trigger: "BOILER_LOG_ENTRY", active: true },
+    include: { recipients: { where: { active: true }, select: { id: true, name: true, whatsapp: true } } },
+  });
+  if (!settings.alertsEnabledFrom || !rule) return skip("Boiler log alerts are off");
+  // shortcut: logged under BOILER_LOG_ENTRY (no new trigger, no migration), so the Alert Log calls it "New boiler log entry"; add a trigger if that confuses.
+  if (await prisma.alert.findFirst({ where: { trigger: "BOILER_LOG_ENTRY", objectRefs: { has: ref } }, select: { id: true } })) return skip("Already sent for this week");
+  const rows = await prisma.boilerTempLog.findMany({ where: { date: { gte: from, lt: new Date(from.getTime() + 7 * 24 * HOUR) } } });
+  const text = boilerWeekText(from, rows);
+  let alerts = 0;
+  for (const person of rule.recipients) alerts += (await sendMessage({ trigger: "BOILER_LOG_ENTRY", person, text, objectRefs: [ref] }, settings)).length;
+  return { rowsRead: rows.length, rowsChanged: 0, alerts };
 }
 
 // ---------------------------------------------------------------------------

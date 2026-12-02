@@ -89,7 +89,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
       <PageHeader title={t("Alerts & escalations")} sub={t("Every WhatsApp message the dashboard has sent or tried to send, and what is still open.")} />
       {settings.testMode && (
         <Banner>
-          <strong>{t("Test mode is on.")}</strong> {t("Messages go only to the test numbers and are labelled [TEST]. Plant staff and the MD do not receive them.")}
+          <strong>{t("Test mode is on.")}</strong> {t("Messages go only to the test numbers. Plant staff and the MD do not receive them.")}
         </Banner>
       )}
 

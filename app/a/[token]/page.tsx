@@ -11,7 +11,7 @@ import { respondToAlert } from "@/actions/alert-response";
 
 export const metadata: Metadata = { title: "Alert reply", robots: { index: false } };
 
-const CARD = "rounded-lg border border-slate-200 bg-white";
+const CARD = "rounded-lg border border-slate-200 bg-white shadow-sm";
 
 export default async function AlertReplyPage({ params, searchParams }: PageProps<"/a/[token]">) {
   const { token } = await params;
@@ -26,7 +26,7 @@ export default async function AlertReplyPage({ params, searchParams }: PageProps
 
   if (!alert)
     return (
-      <main className="min-h-dvh bg-slate-50 p-4">
+      <main className="skin min-h-dvh bg-slate-50 p-4">
         <p className={`${CARD} mx-auto max-w-md p-4 text-sm text-slate-800`}>This link is not valid. Please open the latest alert message.</p>
       </main>
     );
@@ -44,7 +44,7 @@ export default async function AlertReplyPage({ params, searchParams }: PageProps
     saved === "LOCKED" ? `Not saved: that button was already used ${ANSWER_LIMIT} times.` : ANSWERS.includes(saved as Answer) ? `Saved: ${ANSWER_LABEL[saved as Answer]}. You can close this page.` : null;
 
   return (
-    <main className="min-h-dvh bg-slate-50 px-4 py-4 text-slate-900">
+    <main className="skin min-h-dvh bg-slate-50 px-4 py-4 text-slate-900">
       <div className="mx-auto flex max-w-md flex-col gap-3">
         <p className="text-xs text-slate-500">Laser Power &amp; Infra · Curing Dashboard</p>
 

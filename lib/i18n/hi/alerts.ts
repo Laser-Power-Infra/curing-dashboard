@@ -3,7 +3,7 @@ const alerts: Record<string, string> = {
   "Alerts & escalations": "Alerts और escalation",
   "Every WhatsApp message the dashboard has sent or tried to send, and what is still open.": "Dashboard ने जो भी WhatsApp message भेजा या भेजने की कोशिश की, और जो अभी खुला है।",
   "Test mode is on.": "Test mode चालू है।",
-  "Messages go only to the test numbers and are labelled [TEST]. Plant staff and the MD do not receive them.": "Message सिर्फ़ test numbers पर जाते हैं और उन पर [TEST] लिखा होता है। Plant staff और MD को ये नहीं मिलते।",
+  "Messages go only to the test numbers. Plant staff and the MD do not receive them.": "Message सिर्फ़ test numbers पर जाते हैं। Plant staff और MD को ये नहीं मिलते।",
   "No open escalations right now.": "अभी कोई खुली escalation नहीं।",
   "{n} open": "{n} खुली",
   What: "क्या",

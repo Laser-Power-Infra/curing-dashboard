@@ -5,22 +5,32 @@ import { usePathname } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import type { ComponentProps } from "react";
 import { btnClass } from "@/components/ui";
+import { Icon, type IconName } from "@/components/ui/icons";
 import { useT } from "@/components/i18n";
 
-export function NavLinks({ items }: { items: { href: string; label: string; sub?: boolean }[] }) {
+/** Nav links with an icon. `tabs` = the phone's bottom bar (icon over a short label); otherwise a row in the side list or the phone menu. */
+export function NavLinks({ items, tabs }: { items: { href: string; label: string; icon: IconName }[]; tabs?: boolean }) {
   const path = usePathname();
   return items.map((i) => {
-    const active = i.href === "/" ? path === "/" : path.startsWith(i.href);
+    // "/transfers" must not light up on "/transfer-card": match the whole segment.
+    const active = i.href === "/" ? path === "/" : path === i.href || path.startsWith(`${i.href}/`);
     return (
       <Link
         key={i.href}
         href={i.href}
         aria-current={active ? "page" : undefined}
-        className={`flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm font-medium whitespace-nowrap ${i.sub ? "md:pl-7 md:font-normal" : ""} focus-visible:outline-2 focus-visible:outline-blue-700 ${
-          active ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-100"
-        }`}
+        // In the phone menu (a <details>): close it once a page is chosen.
+        onClick={(e) => e.currentTarget.closest("details")?.removeAttribute("open")}
+        className={
+          tabs
+            ? `flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-md text-xs font-medium focus-visible:outline-2 focus-visible:outline-blue-700 ${active ? "text-blue-700" : "text-slate-600"}`
+            : `flex min-h-11 shrink-0 items-center gap-2.5 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-blue-700 md:min-h-9 ${
+                active ? "bg-green-100 text-green-800" : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+              }`
+        }
       >
-        {i.label}
+        <Icon name={i.icon} className={tabs ? "size-[22px]" : "size-[18px]"} />
+        <span className={tabs ? "max-w-full truncate" : undefined}>{i.label}</span>
       </Link>
     );
   });
@@ -62,7 +72,7 @@ export function ThemeToggle({ label = "Switch between light and dark" }: { label
       aria-label={label}
       title={label}
       data-theme-toggle
-      className="flex size-11 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700"
+      className="flex size-11 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-700 md:size-9"
     >
       <svg viewBox="0 0 24 24" className="size-5 dark:hidden" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />

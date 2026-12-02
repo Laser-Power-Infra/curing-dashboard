@@ -9,7 +9,8 @@ import { fmtKm, fmtPct, istDay, istDayStart } from "@/lib/format";
 import { L } from "@/lib/labels";
 import { kindOf, nextAction, type Action, type Kind } from "@/lib/next-action";
 import { compliance, passRate } from "@/services/rules";
-import { EmptyState, STATUS } from "@/components/ui";
+import { EmptyState, SEG, segItem, STATUS } from "@/components/ui";
+import { Icon } from "@/components/ui/icons";
 import { Bi } from "@/components/ui/server";
 import { getLang, getT, pick } from "@/lib/i18n";
 import { ActionForm } from "@/components/action-form";
@@ -234,40 +235,56 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   const heading = (text: string, n: number, dot: string) => (
     <h2 className="mb-3 flex items-center gap-2.5 text-lg font-semibold text-slate-900">
-      <span className={`size-3 shrink-0 rounded-full ${dot}`} aria-hidden />
+      <span className={`size-2.5 shrink-0 rounded-full ${dot}`} aria-hidden />
       <Bi text={text} />
-      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-semibold tabular-nums text-slate-700">{n}</span>
+      <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-slate-700">{n}</span>
     </h2>
   );
+  // The three urgency counts, as the summary strip on top.
+  const counts = [
+    { label: L.actNow, n: red.length, icon: "alert", ink: red.length ? "text-red-600" : "text-slate-900", mark: "text-red-600" },
+    { label: L.dueSoon, n: amber.length, icon: "clock", ink: "text-slate-900", mark: "text-st-amber" },
+    { label: L.allOk, n: green.length, icon: "check", ink: "text-blue-700", mark: "text-blue-700" },
+  ] as const;
+  const feed = "flex flex-col gap-3";
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-center gap-3 rounded-lg bg-st-navy px-4 py-3 text-white">
-        <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
-          <h1 className="text-lg font-bold">
+    <div className="flex max-w-[1360px] flex-col gap-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-xl leading-7 font-semibold text-slate-900 md:text-2xl md:leading-8">
             <Bi text={L.home} />
           </h1>
-          <p className="text-[13px] text-white/80">{[team, people, "Sioplas 3 & 4"].filter(Boolean).join(" · ")}</p>
+          <p className="mt-1 text-sm text-slate-600">{[team, people, "Sioplas 3 & 4"].filter(Boolean).join(" · ")}</p>
         </div>
-        <p className="flex flex-wrap gap-1.5 text-[13px] font-semibold" aria-label={t("Cards by urgency")}>
-          <span className="rounded-full bg-red-100 px-3 py-1 text-[#8a1c12]">{t("{n} late", { n: red.length })}</span>
-          <span className="rounded-full bg-amber-100 px-3 py-1 text-[#6b4e00]">{t("{n} due soon", { n: amber.length })}</span>
-          <span className="rounded-full bg-green-100 px-3 py-1 text-[#145c2a]">{t("{n} OK", { n: green.length })}</span>
-        </p>
         <Tour />
       </header>
 
+      <section aria-label={t("Cards by urgency")} className="grid grid-cols-3 gap-2 md:gap-4">
+        {counts.map((c) => (
+          <article key={c.label} className="flex flex-col justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3 shadow-sm md:p-4">
+            <header className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-medium text-slate-600">
+                <Bi text={c.label} />
+              </h2>
+              <Icon name={c.icon} className={`size-[18px] ${c.mark}`} />
+            </header>
+            <span className={`font-(family-name:--font-outfit) text-3xl leading-9 font-bold tabular-nums md:text-4xl md:leading-[42px] ${c.ink}`}>{c.n}</span>
+          </article>
+        ))}
+      </section>
+
       {manager && (
-        <section aria-labelledby="strip" className="rounded-lg border border-slate-200 bg-white p-3">
-          <h2 id="strip" className="mb-2 flex items-center justify-between text-[13px] font-semibold text-slate-900">
+        <section aria-labelledby="strip" className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+          <h2 id="strip" className="mb-3 flex items-center justify-between text-base font-semibold text-slate-900">
             {t("Management strip")}
-            <Link href="/office" className="font-medium text-blue-700 underline">{t("Office details")}</Link>
+            <Link href="/office" className="text-sm font-medium text-blue-700 hover:underline">{t("Office details")}</Link>
           </h2>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
             {tiles.map((tile) => (
-              <Link key={tile.label} href={tile.href} className="block rounded-md bg-slate-50 p-2.5 text-center hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700">
-                <div className={`text-2xl font-bold tabular-nums ${tile.tone}`}>{tile.value}</div>
-                <div className="text-xs font-medium text-slate-700">{tile.label}</div>
+              <Link key={tile.label} href={tile.href} className="flex flex-col gap-0.5 rounded-md bg-slate-100 p-3 transition-colors hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-blue-700">
+                <div className="text-xs font-medium text-slate-600">{tile.label}</div>
+                <div className={`font-(family-name:--font-outfit) text-2xl font-bold tabular-nums ${tile.tone}`}>{tile.value}</div>
                 <div className="text-xs text-slate-600">{tile.sub}</div>
               </Link>
             ))}
@@ -275,16 +292,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </section>
       )}
 
-      <nav aria-label={t("Team")} className="flex flex-wrap gap-2">
+      <nav aria-label={t("Team")} className={SEG}>
         {VIEWS.map((v) => (
-          <Link
-            key={v.view}
-            href={`/${qs({ view: v.view })}`}
-            aria-current={v.view === view ? "page" : undefined}
-            className={`flex min-h-12 shrink-0 items-center rounded-full border px-5 text-base font-semibold whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${
-              v.view === view ? "border-blue-700 bg-blue-700 text-(--on-solid)" : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
-            }`}
-          >
+          <Link key={v.view} href={`/${qs({ view: v.view })}`} aria-current={v.view === view ? "page" : undefined} className={segItem(v.view === view)}>
             <Bi text={v.label} />
           </Link>
         ))}
@@ -297,37 +307,43 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       )}
 
       {cards.length > 0 && red.length + amber.length === 0 && (
-        <div role="status" className="rounded-xl border border-green-300 bg-green-50 p-6 text-center text-green-900">
-          <div className="text-2xl font-bold">
-            <span aria-hidden>✓ </span>
+        <div role="status" className="flex flex-col items-center rounded-lg border border-slate-200 bg-white p-8 text-center shadow-sm">
+          <Icon name="check" className="mb-2 size-8 text-blue-700" />
+          <div className="font-(family-name:--font-outfit) text-lg font-semibold text-slate-900">
             <Bi text={L.allOk} />
           </div>
-          <p className="mt-1 text-base">{t("Nothing is late or due soon right now.")}</p>
+          <p className="mt-1 text-sm text-slate-600">{t("Nothing is late or due soon right now.")}</p>
         </div>
       )}
 
       {red.length > 0 && (
         <section>
           {heading(L.actNow, red.length, "bg-red-600")}
-          <ul className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">{red.map(card)}</ul>
+          <ul className={feed}>{red.map(card)}</ul>
         </section>
       )}
       {amber.length > 0 && (
         <section>
-          {heading(L.dueSoon, amber.length, "bg-amber-500")}
-          <ul className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">{amber.map(card)}</ul>
+          {heading(L.dueSoon, amber.length, "bg-st-amber")}
+          <ul className={feed}>{amber.map(card)}</ul>
         </section>
       )}
       {green.length > 0 ? (
         // Folded away so the urgent cards are not buried; opening it shows the drums that are on time.
-        <details className="rounded-xl border border-slate-200 bg-white">
-          <summary className="flex min-h-14 cursor-pointer items-center gap-2.5 px-4 text-lg font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-700">
-            <span className="size-3 shrink-0 rounded-full bg-green-600" aria-hidden />
-            <Bi text={L.allOk} /> <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-semibold tabular-nums text-slate-700">{green.length}</span>
-            <span className="ml-auto text-sm font-medium text-blue-700 underline">{t("Show")}</span>
+        <details className="group overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 hover:bg-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700 md:px-5 [&::-webkit-details-marker]:hidden">
+            <span className="size-2.5 shrink-0 rounded-full bg-blue-700" aria-hidden />
+            <span className="text-base font-semibold text-slate-900">
+              <Bi text={L.allOk} />
+            </span>
+            <span className="rounded-full bg-green-100 px-2 py-0.5 font-mono text-xs font-medium tabular-nums text-green-800">{green.length}</span>
+            <span className="ml-auto flex items-center gap-1.5 text-sm font-medium text-blue-700">
+              {t("Show")}
+              <Icon name="chevron" className="size-5 transition-transform group-open:rotate-180" />
+            </span>
           </summary>
-          <div className="space-y-3 p-3">
-            <ul className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">{green.slice(0, GREEN_SHOWN).map(card)}</ul>
+          <div className="space-y-3 border-t border-slate-200 bg-slate-50 p-3 md:p-4">
+            <ul className={feed}>{green.slice(0, GREEN_SHOWN).map(card)}</ul>
             {green.length > GREEN_SHOWN && (
               <p className="text-sm text-slate-600">
                 {t("and {n} more that are on time.", { n: green.length - GREEN_SHOWN })} <Link href="/drums" className="font-medium text-blue-700 underline">{t("See all drums")}</Link>

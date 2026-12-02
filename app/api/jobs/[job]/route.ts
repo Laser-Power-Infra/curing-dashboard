@@ -44,7 +44,7 @@ import { prisma } from "@/lib/prisma";
 import { sheetSync } from "@/services/sheet-sync";
 import { sfgSync } from "@/services/sfg-sync";
 import { cardJob } from "@/services/transfer-card";
-import { alertJobFailure, boilerWatch, curingLogWatch, drumSync, mdSummary, rulesJob, type JobResult } from "@/services/jobs";
+import { alertJobFailure, boilerWatch, boilerWeekly, curingLogWatch, drumSync, mdSummary, rulesJob, type JobResult } from "@/services/jobs";
 
 export const maxDuration = 300; // the sheet sync reads six tabs and re-runs every rule
 
@@ -59,6 +59,7 @@ const JOBS: Record<string, { name: string; run: (body: unknown) => Promise<JobRe
   w5: { name: "W5_TRANSFER_REQUISITION", run: rulesJob("job:W5") },
   w6: { name: "W6_BOILER_WATCH", run: boilerWatch },
   w7: { name: "W7_MD_SUMMARY", run: mdSummary },
+  w8: { name: "W8_BOILER_WEEKLY", run: boilerWeekly }, // weekly Boiler Temp Log summary
 };
 
 const digest = (s: string) => createHash("sha256").update(s).digest();

@@ -1,10 +1,14 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Noto_Sans_Devanagari } from "next/font/google";
+import { Geist, Geist_Mono, Inter, Noto_Sans_Devanagari, Outfit } from "next/font/google";
 import "./globals.css";
 import { getLang } from "@/lib/i18n";
 import { LangProvider } from "@/components/i18n";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+// The new look (globals.css .skin): Outfit headings, Geist text and numbers. Inter stays for the Curing Control Tower.
+const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
+const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const outfit = Outfit({ variable: "--font-outfit", subsets: ["latin"], weight: ["500", "600", "700"] });
 const hindi = Noto_Sans_Devanagari({ variable: "--font-hindi", subsets: ["devanagari"], weight: ["400", "500", "600", "700"] });
 // Runs before paint, so a dark-theme user never sees a white flash. The saved choice wins, else the device setting.
 // The alert reply page (/a/…) and the Curing Control Tower (/timeline, the MD's approved light design) are always light.
@@ -22,7 +26,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const lang = await getLang();
   return (
-    <html lang={lang} className={`${inter.variable} ${hindi.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang={lang} className={`${inter.variable} ${geist.variable} ${geistMono.variable} ${outfit.variable} ${hindi.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME }} />
       </head>

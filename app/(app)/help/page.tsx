@@ -59,25 +59,23 @@ export default async function HelpPage() {
   return (
     <>
       <PageHeader title={t("How to use")} sub={t("A short guide for the plant team.")} />
-      <div className="grid max-w-4xl gap-4">
+      <div className="grid max-w-[1180px] gap-4">
         <Card title={t("Drum journey and alert triggers")}>
           <p className="mb-3 text-sm text-slate-700">{t("Every drum moves through seven stages – the same steps as the bar on every drum card. On the right: the WhatsApp alert that goes out when that stage is late (one per person, per drum, per level).")}</p>
           <ol className="space-y-2">
             {JOURNEY.map(([stage, stageSub, alert, alertSub], i) => (
-              <li key={stage} className="grid gap-2 sm:grid-cols-2">
-                <div className="rounded-md border border-st-green bg-green-50 px-3 py-2 text-center">
-                  <div className="text-sm font-semibold text-green-900">{i + 1}. {t(stage)}</div>
-                  <div className="text-xs text-green-800">{t(stageSub)}</div>
-                </div>
-                <div className={`rounded-md border px-3 py-2 text-center ${i === 0 ? "border-slate-300 bg-slate-100" : "border-st-red bg-red-50"}`}>
-                  <div className={`text-sm font-semibold ${i === 0 ? "text-slate-800" : "text-red-900"}`}>{t(alert)}</div>
-                  <div className={`text-xs ${i === 0 ? "text-slate-600" : "text-red-800"}`}>{t(alertSub)}</div>
+              <li key={stage} className="grid items-center gap-x-4 gap-y-1 rounded-md border border-slate-200 bg-slate-100 p-3 sm:grid-cols-3">
+                <div className="text-sm font-medium text-slate-900">{i + 1}. {t(stage)}</div>
+                <div className="text-[13px] text-slate-600">{t(stageSub)}</div>
+                <div className={`text-xs sm:text-right ${i === 0 ? "text-slate-600" : "text-st-amber"}`}>
+                  <div className="font-medium">{t(alert)}</div>
+                  <div>{t(alertSub)}</div>
                 </div>
               </li>
             ))}
           </ol>
         </Card>
-        <Card title={t("The {limit} rule", { limit })}>
+        <Card title={t("The {limit} rule", { limit })} className="!border-blue-200 !bg-blue-50">
           <p className="text-sm text-slate-800">
             {rich(t("Every insulated core or covered conductor drum from Sioplas 3 and 4 must be {rule}. If it is not, it shows as {chip} on {link} and WhatsApp alerts start. A drum stays on that list until it has a curing entry. Nothing is ever deleted."), {
               rule: <strong>{t("in curing within {limit} of unloading", { limit })}</strong>,
@@ -174,7 +172,7 @@ export default async function HelpPage() {
 
         <Card title={t("Test mode")}>
           <p className="text-sm text-slate-800">
-            {rich(t("Test mode is {state} now. While it is on, WhatsApp alerts go only to the test numbers and start with [TEST]; plant staff and the MD do not get them. It is switched off only after the MD has seen the test results and approved live alerts."), { state: <strong>{t(s.testMode ? "ON" : "OFF")}</strong> })}
+            {rich(t("Test mode is {state} now. While it is on, WhatsApp alerts go only to the test numbers; plant staff and the MD do not get them. It is switched off only after the MD has seen the test results and approved live alerts."), { state: <strong>{t(s.testMode ? "ON" : "OFF")}</strong> })}
           </p>
         </Card>
       </div>

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { can, isStaff, viewer, type SessionUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { fmtDateTime, fmtDuration, toIstInput } from "@/lib/format";
-import { Banner, Card, Chip, EmptyState, Field, Input, PageHeader, Select, Textarea } from "@/components/ui";
+import { Banner, Card, Chip, EmptyState, Field, Input, PageHeader, SEG, segItem, Select, Textarea } from "@/components/ui";
 import { StatusChip } from "@/components/ui/server";
 import { Role } from "@/generated/prisma/enums";
 import { parseRoles } from "@/lib/roles";
@@ -73,13 +73,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader title={t("Settings")} sub={t("Limits, shift timings, who gets which alert, people, recipes and users. Every change is recorded.")} />
-      <nav aria-label={t("Settings sections")} className="mb-4 flex gap-1 overflow-x-auto">
+      <nav aria-label={t("Settings sections")} className={`${SEG} mb-4`}>
         {TABS.map((x) => (
           <Link
             key={x.key}
             href={`/settings?tab=${x.key}`}
             aria-current={x.key === tab ? "page" : undefined}
-            className={`flex min-h-11 shrink-0 items-center rounded-md px-3 text-sm font-medium whitespace-nowrap ${x.key === tab ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-100"}`}
+            className={segItem(x.key === tab)}
           >
             {t(x.label)}
           </Link>
@@ -111,7 +111,7 @@ async function General({ user }: { user: SessionUser }) {
       <Card title={t("Test mode")}>
         {s.testMode ? (
           <>
-            <p className="mb-3 text-sm text-slate-800"><Chip tone="amber">{t("Test mode is ON")}</Chip> {t("WhatsApp alerts go only to the test numbers below and are labelled [TEST].")}</p>
+            <p className="mb-3 text-sm text-slate-800"><Chip tone="amber">{t("Test mode is ON")}</Chip> {t("WhatsApp alerts go only to the test numbers below.")}</p>
             {edit && (
               <ActionForm
                 action={setTestMode}

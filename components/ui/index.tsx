@@ -7,11 +7,12 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 // --- Status chips: colour always comes with a text label (guide 7, 8) -------------------------
 export type Tone = "red" | "amber" | "blue" | "green" | "grey";
 const TONE: Record<Tone, string> = {
-  red: "bg-red-50 text-red-800 border-red-200",
-  amber: "bg-amber-50 text-amber-900 border-amber-200",
-  blue: "bg-blue-50 text-blue-800 border-blue-200",
-  green: "bg-green-50 text-green-800 border-green-200",
-  grey: "bg-slate-100 text-slate-700 border-slate-200",
+  red: "bg-red-100 text-red-800 border-red-100",
+  amber: "bg-amber-100 text-amber-900 border-amber-100",
+  // sky, not blue: blue is the accent of the skin (green), and this tone has to stay a real blue
+  blue: "bg-sky-100 text-sky-800 border-sky-100",
+  green: "bg-green-100 text-green-800 border-green-100",
+  grey: "bg-slate-100 text-slate-700 border-slate-100",
 };
 
 /** Label and colour for every status value in the schema (DrumStatus, TrackerStatus, TimeCheck, …). */
@@ -53,7 +54,7 @@ export const STATUS: Record<string, { label: string; tone: Tone }> = {
 
 export function Chip({ tone = "grey", children }: { tone?: Tone; children: ReactNode }) {
   return (
-    <span className={cx("inline-flex items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium", TONE[tone])}>
+    <span className={cx("inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium", TONE[tone])}>
       {children}
     </span>
   );
@@ -61,15 +62,24 @@ export function Chip({ tone = "grey", children }: { tone?: Tone; children: React
 
 // --- Buttons: 44 px tap targets (guide 7) -----------------------------------------------------
 const BTN = {
-  primary: "bg-blue-700 text-(--on-solid) hover:bg-blue-800",
-  secondary: "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50",
+  primary: "bg-blue-700 text-(--on-solid) hover:bg-blue-600",
+  secondary: "border border-slate-300 bg-white text-slate-900 hover:bg-slate-100",
   danger: "bg-red-700 text-(--on-solid) hover:bg-red-800",
 };
 export const btnClass = (variant: keyof typeof BTN = "primary") =>
   cx(
-    "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium",
+    "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-colors",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-50",
     BTN[variant],
+  );
+
+/** Tab strip (period, line, team, …): `<nav className={SEG}>` with `<Link className={segItem(active)}>` inside. */
+export const SEG = "flex w-fit max-w-full items-center gap-1 overflow-x-auto rounded-md border border-slate-200 bg-slate-100 p-1";
+export const segItem = (active: boolean) =>
+  cx(
+    "flex min-h-11 shrink-0 items-center gap-2 rounded px-3.5 text-sm font-medium whitespace-nowrap transition-colors md:min-h-9",
+    "focus-visible:outline-2 focus-visible:outline-blue-700",
+    active ? "bg-white text-slate-900 shadow-sm" : "text-slate-600 hover:text-slate-900",
   );
 
 export function Button({ variant, className, ...p }: ComponentProps<"button"> & { variant?: keyof typeof BTN }) {
@@ -82,20 +92,20 @@ export function LinkButton({ variant, className, ...p }: ComponentProps<typeof L
 // --- Layout pieces ----------------------------------------------------------------------------
 export function PageHeader({ title, sub, children }: { title: string; sub?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
-        {sub && <p className="mt-0.5 text-sm text-slate-600">{sub}</p>}
+        <h1 className="text-xl leading-7 font-semibold text-slate-900 md:text-2xl md:leading-8">{title}</h1>
+        {sub && <p className="mt-1 text-sm text-slate-600">{sub}</p>}
       </div>
-      {children && <div className="flex flex-wrap gap-2">{children}</div>}
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>
   );
 }
 
 export function Card({ title, children, className }: { title?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cx("rounded-lg border border-slate-200 bg-white p-4", className)}>
-      {title && <h2 className="mb-3 text-sm font-semibold text-slate-900">{title}</h2>}
+    <section className={cx("rounded-lg border border-slate-200 bg-white p-4 shadow-sm md:p-5", className)}>
+      {title && <h2 className="mb-3 text-base font-semibold text-slate-900">{title}</h2>}
       {children}
     </section>
   );
@@ -103,13 +113,12 @@ export function Card({ title, children, className }: { title?: ReactNode; childr
 
 /** KPI tile. Every number is clickable (guide 7): `href` opens the drums behind it. */
 export function KpiTile({ label, value, sub, tone = "grey", href }: { label: string; value: ReactNode; sub?: ReactNode; tone?: Tone; href: string }) {
-  const bar = { red: "bg-red-600", amber: "bg-amber-500", blue: "bg-blue-600", green: "bg-green-600", grey: "bg-slate-400" }[tone];
+  const ink = { red: "text-red-600", amber: "text-st-amber", blue: "text-slate-900", green: "text-blue-700", grey: "text-slate-900" }[tone];
   return (
-    <Link href={href} className="relative block min-h-11 overflow-hidden rounded-lg border border-slate-200 bg-white p-4 pl-5 hover:border-slate-400 focus-visible:outline-2 focus-visible:outline-blue-700">
-      <span className={cx("absolute inset-y-0 left-0 w-1", bar)} aria-hidden />
+    <Link href={href} className="flex h-full min-h-11 flex-col gap-1 rounded-lg border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:border-blue-600 focus-visible:outline-2 focus-visible:outline-blue-700">
       <div className="text-xs font-medium text-slate-600">{label}</div>
-      <div className="mt-1 text-[28px] leading-8 font-semibold text-slate-900">{value}</div>
-      {sub && <div className="mt-0.5 text-xs text-slate-600">{sub}</div>}
+      <div className={cx("font-(family-name:--font-outfit) text-3xl leading-10 font-bold md:text-4xl", ink)}>{value}</div>
+      {sub && <div className="font-mono text-xs text-slate-600">{sub}</div>}
     </Link>
   );
 }
@@ -128,7 +137,7 @@ export { Table } from "./table";
 
 // --- Form fields: every input has a label (guide 7) ---------------------------------------------
 export const inputClass =
-  "block min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-base text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-1 focus:ring-blue-700 disabled:bg-slate-100";
+  "block min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-base text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700 disabled:bg-slate-100";
 
 /** Label + control + hint / error. Put the <input>/<select>/<textarea> as children with id={id}. */
 export function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: ReactNode; error?: string | null; children: ReactNode }) {

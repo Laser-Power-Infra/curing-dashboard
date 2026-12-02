@@ -203,7 +203,7 @@ export function Table({ children, server }: { children: ReactNode; server?: Serv
   const pages = server ? Math.max(1, Math.ceil(server.total / server.pageSize)) : 1;
 
   return (
-    <div data-fit={server ? "" : undefined} className="flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white">
+    <div data-fit={server ? "" : undefined} className="flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
       <div ref={bar} hidden={!server} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-200 p-2 print:hidden">
         {server ? (
           server.q !== null && (
@@ -247,7 +247,7 @@ export function Table({ children, server }: { children: ReactNode; server?: Serv
       <div ref={scroller} data-scroll aria-busy={busy} className={`max-h-[70vh] overflow-auto transition-opacity print:max-h-none print:overflow-visible ${thin} ${busy ? "opacity-60" : ""}`}>
         <table
           ref={table}
-          className="w-full border-collapse text-sm [&_td]:border-t [&_td]:border-slate-100 [&_td]:px-3 [&_td]:py-1.5 [&_td]:align-middle [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:h-10 [&_th]:bg-slate-50 [&_th]:py-2 [&_th]:pr-9 [&_th]:pl-3 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:whitespace-nowrap [&_th]:text-slate-700 [&_th]:shadow-[inset_0_-1px_0_var(--color-slate-200)] [&_tbody_tr:hover]:bg-slate-50"
+          className="w-full border-collapse text-sm [&_td]:border-t [&_td]:border-slate-100 [&_td]:px-3 [&_td]:py-2 [&_td]:align-middle [&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:h-10 [&_th]:bg-slate-100 [&_th]:py-2 [&_th]:pr-9 [&_th]:pl-3 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-slate-600 [&_th]:shadow-[inset_0_-1px_0_var(--color-slate-200)] [&_tbody_tr:hover]:bg-slate-50"
         >
           {children}
         </table>

@@ -93,22 +93,25 @@ export default async function TrackerPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader title={t("Missing Drum Tracker")} sub={t("Permanent record. Rows are closed, never deleted.")} />
 
-      <nav aria-label={t("Status")} className="mb-4 flex gap-1 overflow-x-auto">
-        {TABS.map((x, i) => (
-          <Link
-            key={x.key}
-            href={`/tracker${qs({ ...filters, tab: x.key })}`}
-            aria-current={x === tab ? "page" : undefined}
-            className={`flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-700 ${
-              x === tab ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-100"
-            }`}
-          >
-            {t(x.label)} <span className="tabular-nums text-slate-600">{counts[i]}</span>
-          </Link>
-        ))}
+      <nav aria-label={t("Status")} className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 md:gap-3 lg:grid-cols-5">
+        {TABS.map((x, i) => {
+          // The Data error tile is red while it has rows: those need a person.
+          const bad = x.key === "data-error" && counts[i] > 0;
+          return (
+            <Link
+              key={x.key}
+              href={`/tracker${qs({ ...filters, tab: x.key })}`}
+              aria-current={x === tab ? "page" : undefined}
+              className={`flex min-h-11 flex-col gap-1 rounded-lg border p-3 transition-colors focus-visible:outline-2 focus-visible:outline-blue-700 md:p-4 ${bad ? "border-red-300 bg-red-50" : "border-slate-200 bg-white hover:border-slate-400"} ${x === tab ? "ring-2 ring-blue-700" : ""}`}
+            >
+              <span className={`text-xs font-medium ${bad ? "text-red-800" : "text-slate-600"}`}>{t(x.label)}</span>
+              <span className={`font-(family-name:--font-outfit) text-3xl leading-9 font-bold tabular-nums ${bad ? "text-red-600" : "text-slate-900"}`}>{counts[i]}</span>
+            </Link>
+          );
+        })}
       </nav>
 
-      <form method="get" className="mb-4 grid grid-cols-2 items-end gap-3 md:grid-cols-6">
+      <form method="get" className="mb-4 grid grid-cols-2 items-end gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-6">
         <input type="hidden" name="tab" value={tab.key} />
         {q && <input type="hidden" name="q" value={q} />}
         <Field id="f-line" label={t("Line")}>

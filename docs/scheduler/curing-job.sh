@@ -7,6 +7,7 @@
 #   w6    "Boiler reading missed": a shift that ended with no boiler reading / tank reading
 #   w3    "Curing Log not updated" watch
 #   w7    daily MD summary – only in the 08:30 run (the job itself sends at most one a day)
+#   w8    weekly Boiler Temp Log summary – only in the 08:30 run (the job itself sends once, for last Monday–Sunday)
 #
 # By hand:  curing-job.sh sync w3   runs those jobs now, whatever the time.
 #
@@ -83,11 +84,11 @@ run_sfg() {
   post "$url" "$body"
 }
 
-# Every hourly run: all jobs; the MD summary only in the 08:xx run.
+# Every hourly run: all jobs; the MD summary and the weekly boiler summary only in the 08:xx run.
 jobs="$*"
 if [ -z "$jobs" ]; then
   jobs="sfg sync w6 w3"
-  if [ "$(date +%H)" = 08 ]; then jobs="$jobs w7"; fi
+  if [ "$(date +%H)" = 08 ]; then jobs="$jobs w7 w8"; fi
 fi
 
 failed=""

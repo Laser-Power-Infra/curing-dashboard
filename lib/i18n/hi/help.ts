@@ -103,7 +103,7 @@ const help: Record<string, string> = {
   "When the drums leave Kharagpur, tap {button}. All drums on it become {chip}.": "जब drums Kharagpur से निकलें, तो {button} दबाएँ। इसके सभी drums {chip} हो जाते हैं।",
   "Each person gets one message per drum per level. Alerts stop as soon as the problem is fixed, for example when the drum gets its curing entry. Every message is listed on {link}.":
     "हर व्यक्ति को हर drum, हर level पर एक message मिलता है। समस्या ठीक होते ही alerts रुक जाते हैं, जैसे drum की curing entry होने पर। हर message {link} पर दर्ज है।",
-  "Test mode is {state} now. While it is on, WhatsApp alerts go only to the test numbers and start with [TEST]; plant staff and the MD do not get them. It is switched off only after the MD has seen the test results and approved live alerts.":
-    "Test mode अभी {state} है। चालू रहने पर WhatsApp alerts सिर्फ़ test numbers पर जाते हैं और [TEST] से शुरू होते हैं; plant staff और MD को नहीं मिलते। MD के test नतीजे देखकर live alerts approve करने के बाद ही इसे बंद किया जाता है।",
+  "Test mode is {state} now. While it is on, WhatsApp alerts go only to the test numbers; plant staff and the MD do not get them. It is switched off only after the MD has seen the test results and approved live alerts.":
+    "Test mode अभी {state} है। चालू रहने पर WhatsApp alerts सिर्फ़ test numbers पर जाते हैं; plant staff और MD को नहीं मिलते। MD के test नतीजे देखकर live alerts approve करने के बाद ही इसे बंद किया जाता है।",
 };
 export default help;

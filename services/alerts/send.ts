@@ -39,12 +39,12 @@ export async function queueWhatsApp(to: string, text: string): Promise<string> {
 /**
  * Log and queue one message. Never throws for a failed send: the failure is recorded on the alert.
  * SENT means the queue accepted it; delivery to the phone is the sender service's job.
- * Test mode: the text is labelled [TEST] and goes only to settings.testNumbers.
+ * Test mode: the same text goes only to settings.testNumbers (no label; the Alert Log marks it as a test).
  */
 export async function sendMessage(m: Message, settings: Settings): Promise<{ id: string; status: AlertStatus }[]> {
   const configured = !!process.env.RABBITMQ_URL;
   const test = settings.testMode;
-  const text = test ? `[TEST] For ${m.person.name}\n${m.text}` : m.text;
+  const text = m.text;
   const numbers: (string | null)[] = test ? (settings.testNumbers.length ? settings.testNumbers : [null]) : [m.person.whatsapp];
   const out: { id: string; status: AlertStatus }[] = [];
 
