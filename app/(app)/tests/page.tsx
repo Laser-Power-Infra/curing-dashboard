@@ -5,16 +5,18 @@ import { getSettings } from "@/lib/settings";
 import { logScope } from "@/lib/scope";
 import { checkEntry } from "@/services/sheet-import";
 import { fmtDateTime, fmtM } from "@/lib/format";
-import { Chip, DrumInfo, EmptyState, LinkButton, PageHeader, STATUS, StatusChip, Table } from "@/components/ui";
+import { Chip, EmptyState, LinkButton, PageHeader, STATUS, Table } from "@/components/ui";
+import { DrumInfo, StatusChip } from "@/components/ui/server";
 import { PAGE_SIZE, facets, pageOf, searchOf, type SP } from "@/lib/table";
 import { TestResult } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
+import { getLang, getT, pick } from "@/lib/i18n";
 
 const QUEUE_MAX = 100;
 const pct = (v: unknown) => (v == null ? null : Number(v));
 
 export default async function TestsPage({ searchParams }: { searchParams: Promise<SP> }) {
-  const sp = await searchParams;
+  const [sp, t, lang] = await Promise.all([searchParams, getT(), getLang()]);
   const q = searchOf(sp);
   const page = pageOf(sp);
   // Search box of the Results table. The column-header filters are added on top (AND).
@@ -24,11 +26,11 @@ export default async function TestsPage({ searchParams }: { searchParams: Promis
   const head = await facets(
     sp,
     {
-      result: { header: "Result", label: (v) => STATUS[v]?.label ?? v, values: Object.keys(TestResult) },
-      lotNo: { header: "Lot no" },
-      sampleEnd: { header: "Sample end" },
-      testType: { header: "Test type" },
-      testedBy: { header: "Tested by" },
+      result: { header: t("Result"), label: (v) => (STATUS[v] ? pick(STATUS[v].label, lang) : v), values: Object.keys(TestResult) },
+      lotNo: { header: t("Lot no") },
+      sampleEnd: { header: t("Sample end") },
+      testType: { header: t("Test type") },
+      testedBy: { header: t("Tested by") },
     },
     async (field, others) => (await prisma.hotSetTest.groupBy({ by: [field], where: { AND: [base, ...(others as Prisma.HotSetTestWhereInput[])] }, _count: { _all: true } })).map((g) => ({ value: g[field], count: g._count._all })),
   );
@@ -55,16 +57,16 @@ export default async function TestsPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="Hot set test" sub="Drums out of curing that still need a result, most urgent first" />
+      <PageHeader title={t("Hot set test")} sub={t("Drums out of curing that still need a result, most urgent first")} />
 
       <section className="mb-6">
-        <h2 className="mb-2 text-sm font-semibold text-slate-900">Tests due{dueAll.length === QUEUE_MAX && ` – first ${QUEUE_MAX}`}</h2>
+        <h2 className="mb-2 text-sm font-semibold text-slate-900">{t("Tests due")}{dueAll.length === QUEUE_MAX && ` – ${t("first {n}", { n: QUEUE_MAX })}`}</h2>
         {due.length === 0 ? (
-          <EmptyState>No tests due right now</EmptyState>
+          <EmptyState>{t("No tests due right now")}</EmptyState>
         ) : (
           <Table>
             <thead>
-              <tr><th>Test due</th><th></th><th>Lot no</th><th>Drum no</th><th>Party / Item</th><th>Length</th><th>Curing ended</th><th></th></tr>
+              <tr><th>{t("Test due")}</th><th></th><th>{t("Lot no")}</th><th>{t("Drum no")}</th><th>{t("Party / Item")}</th><th>{t("Length")}</th><th>{t("Curing ended")}</th><th></th></tr>
             </thead>
             <tbody>
               {due.map((r) => {
@@ -73,17 +75,17 @@ export default async function TestsPage({ searchParams }: { searchParams: Promis
                   <tr key={r.id} className={overdue ? "bg-red-50" : undefined}>
                     <td className="whitespace-nowrap font-medium">{fmtDateTime(r.testDueAt)}</td>
                     <td>
-                      {overdue ? <Chip tone="red">Test overdue</Chip>
-                        : r.testDueAt && r.testDueAt <= now ? <Chip tone="amber">Due now</Chip>
-                        : r.testDueAt ? <Chip>Not due yet</Chip>
-                        : <Chip tone="red">No recipe</Chip>}
+                      {overdue ? <Chip tone="red">{t("Test overdue")}</Chip>
+                        : r.testDueAt && r.testDueAt <= now ? <Chip tone="amber">{t("Due now")}</Chip>
+                        : r.testDueAt ? <Chip>{t("Not due yet")}</Chip>
+                        : <Chip tone="red">{t("No recipe")}</Chip>}
                     </td>
                     <td>{r.lotNo ?? "–"}</td>
                     <td>{r.drumId ? <Link href={`/drums/${r.drumId}`} className="font-medium text-blue-700 underline">{r.coreDrumNo}</Link> : r.coreDrumNo}</td>
                     <td><DrumInfo drum={r.drum ?? null} /></td>
                     <td className="whitespace-nowrap">{fmtM(r.lengthM)}</td>
                     <td className="whitespace-nowrap">{fmtDateTime(r.curingEndAt)}</td>
-                    <td>{mayWrite && <LinkButton href={`/tests/new?log=${r.id}`} className="whitespace-nowrap">Enter result</LinkButton>}</td>
+                    <td>{mayWrite && <LinkButton href={`/tests/new?log=${r.id}`} className="whitespace-nowrap">{t("Enter result")}</LinkButton>}</td>
                   </tr>
                 );
               })}
@@ -93,29 +95,29 @@ export default async function TestsPage({ searchParams }: { searchParams: Promis
       </section>
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold text-slate-900">Results</h2>
+        <h2 className="mb-2 text-sm font-semibold text-slate-900">{t("Results")}</h2>
         <Table server={{ total, page, pageSize: PAGE_SIZE, q, filters: head.filters }}>
             <thead>
-              <tr><th>Tested</th><th>Result</th><th>Lot no</th><th>Drum no</th><th>Party / Item</th><th>Sample end</th><th>Test type</th><th>Hot set %</th><th>Permanent set %</th><th>Tested by</th></tr>
+              <tr><th>{t("Tested")}</th><th>{t("Result")}</th><th>{t("Lot no")}</th><th>{t("Drum no")}</th><th>{t("Party / Item")}</th><th>{t("Sample end")}</th><th>{t("Test type")}</th><th>{t("Hot set %")}</th><th>{t("Permanent set %")}</th><th>{t("Tested by")}</th></tr>
             </thead>
             <tbody>
-              {recent.map((t) => (
-                <tr key={t.id}>
-                  <td className="whitespace-nowrap">{fmtDateTime(t.testedAt)}</td>
+              {recent.map((x) => (
+                <tr key={x.id}>
+                  <td className="whitespace-nowrap">{fmtDateTime(x.testedAt)}</td>
                   <td className="whitespace-nowrap">
-                    <StatusChip status={t.result} />
-                    {checkEntry(t.result, pct(t.hotSetPct), pct(t.permanentSetPct)) && (
-                      <span className="ml-1" title="The result as entered does not match the readings (limits: hot set 175 %, permanent set 15 %). Ask Suvajit to confirm."><Chip tone="amber">Check entry</Chip></span>
+                    <StatusChip status={x.result} />
+                    {checkEntry(x.result, pct(x.hotSetPct), pct(x.permanentSetPct)) && (
+                      <span className="ml-1" title={t("The result as entered does not match the readings (limits: hot set 175 %, permanent set 15 %). Ask Suvajit to confirm.")}><Chip tone="amber">{t("Check entry")}</Chip></span>
                     )}
                   </td>
-                  <td>{t.lotNo ?? "–"}</td>
-                  <td>{t.drumId ? <Link href={`/drums/${t.drumId}`} className="font-medium text-blue-700 underline">{t.curingLog.coreDrumNo}</Link> : t.curingLog.coreDrumNo}</td>
-                  <td><DrumInfo drum={t.curingLog.drum ?? null} /></td>
-                  <td>{t.sampleEnd ?? "–"}</td>
-                  <td>{t.testType ?? "–"}</td>
-                  <td>{t.hotSetPct?.toString() ?? "–"}</td>
-                  <td>{t.permanentSetPct?.toString() ?? "–"}</td>
-                  <td>{t.testedBy ?? "–"}</td>
+                  <td>{x.lotNo ?? "–"}</td>
+                  <td>{x.drumId ? <Link href={`/drums/${x.drumId}`} className="font-medium text-blue-700 underline">{x.curingLog.coreDrumNo}</Link> : x.curingLog.coreDrumNo}</td>
+                  <td><DrumInfo drum={x.curingLog.drum ?? null} /></td>
+                  <td>{x.sampleEnd ?? "–"}</td>
+                  <td>{x.testType ?? "–"}</td>
+                  <td>{x.hotSetPct?.toString() ?? "–"}</td>
+                  <td>{x.permanentSetPct?.toString() ?? "–"}</td>
+                  <td>{x.testedBy ?? "–"}</td>
                 </tr>
               ))}
             </tbody>

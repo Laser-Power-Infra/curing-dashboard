@@ -5,7 +5,8 @@ import type { ReactNode } from "react";
 import { fmtDuration, fmtM, fmtTime, hoursBetween, sizeTag } from "@/lib/format";
 import { type NextAction } from "@/lib/next-action";
 import type { Concern } from "@/lib/concerns";
-import { Bi } from "@/components/ui";
+import { Bi } from "@/components/ui/server";
+import { getT, say, type T } from "@/lib/i18n";
 import { ConcernLine } from "@/components/concerns";
 import { Countdown } from "./countdown";
 import { Ladder, type LadderLevel } from "./ladder";
@@ -24,9 +25,9 @@ export const BIG_BTN =
 export const BIG_FORM = "[&_button]:min-h-12 [&_button]:w-full [&_button]:rounded-lg [&_button]:px-5 [&_button]:text-base [&_button]:font-semibold [&>div]:mt-0";
 
 /** "5 h 20 m", or whole days once past two days ("30 days"). */
-const waited = (h: number) => (h >= 48 ? `${Math.floor(h / 24)} days` : fmtDuration(h));
+const waited = (t: T, h: number) => (h >= 48 ? t("{n} days", { n: Math.floor(h / 24) }) : fmtDuration(h));
 
-export function DrumCard({
+export async function DrumCard({
   drum,
   action: a,
   actionText,
@@ -48,6 +49,7 @@ export function DrumCard({
   /** The big button, or nothing when this user may not do the step. */
   children?: ReactNode;
 }) {
+  const t = await getT();
   const look = LOOK[a.tone];
   const late = a.tone === "red";
   // Curing running: show how far along the recipe hours it is.
@@ -60,15 +62,15 @@ export function DrumCard({
       <p className={`text-[17px] leading-6 font-bold ${look.head}`}>
         {a.deadline ? (
           <>
-            {late ? (a.deadline <= now ? "LATE" : "ACT NOW · DUE IN") : a.tone === "amber" ? "DUE IN" : "ON TIME"} <Countdown deadline={a.deadline.getTime()} now={now.getTime()} />
-            {a.tone === "green" && " left"}
+            {t(late ? (a.deadline <= now ? "LATE" : "ACT NOW · DUE IN") : a.tone === "amber" ? "DUE IN" : "ON TIME")} <Countdown deadline={a.deadline.getTime()} now={now.getTime()} />
+            {a.tone === "green" && ` ${t("left")}`}
           </>
         ) : a.since ? (
           <>
-            {late ? "LATE" : look.word} · {waited(hoursBetween(a.since, now))} waiting
+            {t(late ? "LATE" : look.word)} · {t("{time} waiting", { time: waited(t, hoursBetween(a.since, now)) })}
           </>
         ) : (
-          look.word
+          t(look.word)
         )}{" "}
         · <Bi text={actionText} />
       </p>
@@ -76,29 +78,29 @@ export function DrumCard({
       <div>
         <p className="text-[15px] leading-6 font-semibold text-slate-900">
           <Link href={`/drums/${drum.id}`} className="underline decoration-slate-400 underline-offset-2 hover:decoration-slate-700 focus-visible:outline-2 focus-visible:outline-blue-700">
-            Drum {drum.drumNo}
+            {t("Drum {no}", { no: drum.drumNo })}
           </Link>
           {[drum.line, size, fmtM(drum.lengthM)].filter(Boolean).map((s) => ` · ${s}`)}
         </p>
         <p className="text-[13px] leading-5 text-slate-600">
-          Party: {drum.party ?? "not given"} · Item: {drum.product?.code ?? drum.coreItem}
-          {drum.prodOrders.length ? ` · Order ${drum.prodOrders.join(", ")}` : ""}
+          {t("Party: {party} · Item: {item}", { party: drum.party ?? t("not given"), item: drum.product?.code ?? drum.coreItem })}
+          {drum.prodOrders.length ? ` · ${t("Order {orders}", { orders: drum.prodOrders.join(", ") })}` : ""}
         </p>
       </div>
 
       <p className="text-sm text-slate-800">
-        {a.trigger}
-        {late && a.deadline && <span className="font-semibold text-st-red"> → now {fmtTime(now)}</span>}
+        {say(t, a.triggerMsg, a.trigger)}
+        {late && a.deadline && <span className="font-semibold text-st-red"> → {t("now {time}", { time: fmtTime(now) })}</span>}
         {detail ? ` · ${detail}` : ""}
       </p>
 
       {curing && (
         <div className="flex items-center gap-3">
-          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={Math.round(curing.got * 10) / 10} aria-valuemax={curing.of} aria-label="Curing hours done">
+          <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuenow={Math.round(curing.got * 10) / 10} aria-valuemax={curing.of} aria-label={t("Curing hours done")}>
             <div className={`h-full rounded-full ${late ? "bg-st-red" : a.tone === "amber" ? "bg-st-amber" : "bg-st-blue"}`} style={{ width: `${Math.min(100, (curing.got / curing.of) * 100)}%` }} />
           </div>
           <span className="shrink-0 text-[13px] text-slate-700 tabular-nums">
-            {fmtDuration(curing.got)} of {fmtDuration(curing.of)}
+            {t("{done} of {total}", { done: fmtDuration(curing.got), total: fmtDuration(curing.of) })}
           </span>
         </div>
       )}
@@ -108,7 +110,7 @@ export function DrumCard({
       <ConcernLine list={concerns} />
 
       {waitOnly ? (
-        <p className="text-[13px] text-slate-700">No action needed now. Next: end curing at {a.deadline ? fmtTime(a.deadline) : "–"}.</p>
+        <p className="text-[13px] text-slate-700">{t("No action needed now. Next: end curing at {time}.", { time: a.deadline ? fmtTime(a.deadline) : "–" })}</p>
       ) : (
         <div className="mt-auto flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <Ladder levels={ladder} now={now} />

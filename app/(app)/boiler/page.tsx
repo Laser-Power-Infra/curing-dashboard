@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { can, viewer } from "@/lib/auth";
 import { fmtDateOnly, fmtDateTime, fmtDuration, fmtKm, hoursBetween, istDay, istDayStart, parseDateOnly } from "@/lib/format";
 import { Item } from "../drums/item";
-import { Banner, Card, DrumInfo, EmptyState, Field, Input, PageHeader, Select, Table, Textarea } from "@/components/ui";
+import { Banner, Card, EmptyState, Field, Input, PageHeader, Select, Table, Textarea } from "@/components/ui";
+import { DrumInfo } from "@/components/ui/server";
 import { ActionForm } from "@/components/action-form";
 import { saveBoilerTanks, saveReading } from "@/actions/boiler";
 import { GAP_MAX_H } from "@/lib/concerns";
@@ -13,18 +14,19 @@ import { tankRows } from "@/services/concern-data";
 import { currentShift, shiftWindow } from "@/lib/shifts";
 import { PAGE_SIZE, facets, pageOf, searchOf, type SP } from "@/lib/table";
 import type { Prisma } from "@/generated/prisma/client";
+import { getT, type T } from "@/lib/i18n";
 
 const DAYS = 14;
 const TANKS = [1, 2, 3] as const;
 
 /** Reading gaps per water tank (30-Nov point 1), with the boiler(s) that heat it; and, for masters, which tanks each boiler heats. */
-function TankGaps({ rows, boilers, from, now, canEdit }: { rows: TankRow[]; boilers: { id: string; name: string; tankNos: number[] }[]; from: Date; now: Date; canEdit: boolean }) {
+function TankGaps({ rows, boilers, from, now, canEdit, t }: { rows: TankRow[]; boilers: { id: string; name: string; tankNos: number[] }[]; from: Date; now: Date; canEdit: boolean; t: T }) {
   return (
-    <Card title={`Reading gaps per tank – last ${DAYS} days`} className="mb-6">
-      <p className="mb-2 text-sm text-slate-600">From the Boiler Temp Log. A gap of more than {GAP_MAX_H} h between readings is red. A boiler&apos;s shift counts as read when one of the tanks it heats has a reading in that shift.</p>
+    <Card title={t("Reading gaps per tank – last {n} days", { n: DAYS })} className="mb-6">
+      <p className="mb-2 text-sm text-slate-600">{t("From the Boiler Temp Log. A gap of more than {h} h between readings is red. A boiler's shift counts as read when one of the tanks it heats has a reading in that shift.", { h: GAP_MAX_H })}</p>
       <Table>
         <thead>
-          <tr><th>Tank</th><th>Heated by</th><th>Readings</th><th>Longest gap</th><th>Last reading</th></tr>
+          <tr><th>{t("Tank")}</th><th>{t("Heated by")}</th><th>{t("Readings")}</th><th>{t("Longest gap")}</th><th>{t("Last reading")}</th></tr>
         </thead>
         <tbody>
           {TANKS.map((n) => {
@@ -33,15 +35,15 @@ function TankGaps({ rows, boilers, from, now, canEdit }: { rows: TankRow[]; boil
             const by = boilers.filter((b) => b.tankNos.includes(n)).map((b) => b.name);
             return (
               <tr key={n}>
-                <td className="font-medium whitespace-nowrap">Water Tank {n}</td>
-                <td>{by.join(", ") || <span className="text-amber-900">not linked yet</span>}</td>
+                <td className="font-medium whitespace-nowrap">{t("Water Tank {n}", { n })}</td>
+                <td>{by.join(", ") || <span className="text-amber-900">{t("not linked yet")}</span>}</td>
                 <td className="tabular-nums">{g.count}</td>
                 <td className={`whitespace-nowrap tabular-nums ${g.gap > GAP_MAX_H ? "font-medium text-red-800" : ""}`}>
                   {fmtDuration(g.gap)}
-                  {g.gapFrom && <span className="block text-xs font-normal text-slate-600">from {fmtDateTime(g.gapFrom)}</span>}
+                  {g.gapFrom && <span className="block text-xs font-normal text-slate-600">{t("from {at}", { at: fmtDateTime(g.gapFrom) })}</span>}
                 </td>
                 <td className={`whitespace-nowrap ${sinceLast == null || sinceLast > GAP_MAX_H ? "font-medium text-red-800" : ""}`}>
-                  {g.last ? `${fmtDateTime(g.last)} (${fmtDuration(sinceLast)} ago)` : "No reading"}
+                  {g.last ? t("{at} ({d} ago)", { at: fmtDateTime(g.last), d: fmtDuration(sinceLast) }) : t("No reading")}
                 </td>
               </tr>
             );
@@ -51,14 +53,14 @@ function TankGaps({ rows, boilers, from, now, canEdit }: { rows: TankRow[]; boil
       {canEdit && (
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {boilers.map((b) => (
-            <ActionForm key={b.id} action={saveBoilerTanks} submit={`Save tanks of ${b.name}`} variant="secondary">
+            <ActionForm key={b.id} action={saveBoilerTanks} submit={t("Save tanks of {name}", { name: b.name })} variant="secondary">
               <input type="hidden" name="boilerId" value={b.id} />
               <fieldset>
-                <legend className="mb-1 text-sm font-medium text-slate-800">Tanks {b.name} heats</legend>
+                <legend className="mb-1 text-sm font-medium text-slate-800">{t("Tanks {name} heats", { name: b.name })}</legend>
                 <div className="flex flex-wrap gap-4">
                   {TANKS.map((n) => (
                     <label key={n} className="flex min-h-11 items-center gap-2 text-sm">
-                      <input type="checkbox" name="tankNos" value={n} defaultChecked={b.tankNos.includes(n)} className="size-5" /> Water Tank {n}
+                      <input type="checkbox" name="tankNos" value={n} defaultChecked={b.tankNos.includes(n)} className="size-5" /> {t("Water Tank {n}", { n })}
                     </label>
                   ))}
                 </div>
@@ -73,6 +75,7 @@ function TankGaps({ rows, boilers, from, now, canEdit }: { rows: TankRow[]; boil
 
 /** The drums in the water tanks right now: curing started, not ended. */
 async function InTank({ now }: { now: Date }) {
+  const t = await getT();
   const rows = await prisma.curingLog.findMany({
     where: { curingEndAt: null, sentDate: null },
     include: { curingUnit: true, product: { select: { code: true } }, drum: { select: { party: true, coreItem: true, product: { select: { code: true } } } } },
@@ -82,11 +85,11 @@ async function InTank({ now }: { now: Date }) {
   rows.sort((a, b) => tank(a).localeCompare(tank(b)));
   return (
     <section aria-labelledby="in-tank" className="mb-6">
-      <h2 id="in-tank" className="mb-2 text-base font-semibold text-slate-900">In the tank now</h2>
+      <h2 id="in-tank" className="mb-2 text-base font-semibold text-slate-900">{t("In the tank now")}</h2>
       {rows.length ? (
         <Table>
           <thead>
-            <tr><th>Tank</th><th>Drum no</th><th>Lot no</th><th>Party</th><th>Item</th><th>Length</th><th>Compound</th><th>In since</th><th>Time in tank</th><th>Planned end</th></tr>
+            <tr><th>{t("Tank")}</th><th>{t("Drum no")}</th><th>{t("Lot no")}</th><th>{t("Party")}</th><th>{t("Item")}</th><th>{t("Length")}</th><th>{t("Compound")}</th><th>{t("In since")}</th><th>{t("Time in tank")}</th><th>{t("Planned end")}</th></tr>
           </thead>
           <tbody>
             {rows.map((r) => {
@@ -102,14 +105,14 @@ async function InTank({ now }: { now: Date }) {
                   <td>{r.xlpeCompound ?? "–"}</td>
                   <td className="whitespace-nowrap">{fmtDateTime(r.curingStartAt)}</td>
                   <td className="whitespace-nowrap tabular-nums">{fmtDuration(hoursBetween(r.curingStartAt, now))}</td>
-                  <td className={`whitespace-nowrap ${end && end <= now ? "font-medium text-red-800" : ""}`}>{end ? `${fmtDateTime(end)}${end <= now ? " – over" : ""}` : "–"}</td>
+                  <td className={`whitespace-nowrap ${end && end <= now ? "font-medium text-red-800" : ""}`}>{end ? (end <= now ? t("{at} – over", { at: fmtDateTime(end) }) : fmtDateTime(end)) : "–"}</td>
                 </tr>
               );
             })}
           </tbody>
         </Table>
       ) : (
-        <EmptyState>No drum is in a tank right now.</EmptyState>
+        <EmptyState>{t("No drum is in a tank right now.")}</EmptyState>
       )}
     </section>
   );
@@ -117,6 +120,7 @@ async function InTank({ now }: { now: Date }) {
 
 /** Every row of the plant's water tank log (Curing Sheet › Boiler Temp Log), newest first. */
 async function TankLog({ sp }: { sp: SP }) {
+  const t = await getT();
   const q = searchOf(sp);
   const page = pageOf(sp);
   const base: Prisma.BoilerTempLogWhereInput = q
@@ -125,7 +129,7 @@ async function TankLog({ sp }: { sp: SP }) {
   const head = await facets(
     sp,
     // "shift" in the URL already means the shift picked in the entry form above.
-    { shift: { header: "Shift", param: "logShift" }, fuel: { header: "Boiler on" }, operator: { header: "Operator" } },
+    { shift: { header: t("Shift"), param: "logShift" }, fuel: { header: t("Boiler on") }, operator: { header: t("Operator") } },
     async (field, others) => (await prisma.boilerTempLog.groupBy({ by: [field], where: { AND: [base, ...(others as Prisma.BoilerTempLogWhereInput[])] }, _count: { _all: true } })).map((g) => ({ value: g[field], count: g._count._all })),
   );
   const where: Prisma.BoilerTempLogWhereInput = { AND: [base, ...(head.where as Prisma.BoilerTempLogWhereInput[])] };
@@ -164,22 +168,22 @@ async function TankLog({ sp }: { sp: SP }) {
           {inside.length
             ? inside.map((c, i) => (
                 <span key={c.id}>
-                  {i ? ", " : "Drum "}
+                  {i ? ", " : `${t("Drum")} `}
                   {c.drumId ? <Link href={`/drums/${c.drumId}`} className="font-medium text-blue-700 underline">{c.coreDrumNo}</Link> : <span className="font-medium text-slate-900">{c.coreDrumNo}</span>}
                 </span>
               ))
-            : "No drum"}
+            : t("No drum")}
         </span>
       </td>
     );
   };
   return (
     <section aria-labelledby="tank-log" className="mt-8">
-      <h2 id="tank-log" className="mb-1 text-base font-semibold text-slate-900">Boiler temp log</h2>
-      <p className="mb-2 text-sm text-slate-600">Water tank temperatures as logged by the boiler operators, with the drum that was in each tank at that time (from the curing log). Newest first.</p>
+      <h2 id="tank-log" className="mb-1 text-base font-semibold text-slate-900">{t("Boiler temp log")}</h2>
+      <p className="mb-2 text-sm text-slate-600">{t("Water tank temperatures as logged by the boiler operators, with the drum that was in each tank at that time (from the curing log). Newest first.")}</p>
       <Table server={{ total, page, pageSize: PAGE_SIZE, q, filters: head.filters }}>
           <thead>
-            <tr><th>Date</th><th>Time</th><th>Since last reading</th><th>Shift</th><th>Tank 1 °C</th><th>Tank 2 °C</th><th>Tank 3 °C</th><th>Boiler on</th><th>Operator</th><th>Remarks</th></tr>
+            <tr><th>{t("Date")}</th><th>{t("Time")}</th><th>{t("Since last reading")}</th><th>{t("Shift")}</th><th>{t("Tank 1 °C")}</th><th>{t("Tank 2 °C")}</th><th>{t("Tank 3 °C")}</th><th>{t("Boiler on")}</th><th>{t("Operator")}</th><th>{t("Remarks")}</th></tr>
           </thead>
           <tbody>
             {rows.slice(0, PAGE_SIZE).map((r, i) => (
@@ -203,7 +207,7 @@ async function TankLog({ sp }: { sp: SP }) {
 }
 
 export default async function BoilerPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [user, sp] = await Promise.all([viewer(), searchParams]);
+  const [user, sp, t] = await Promise.all([viewer(), searchParams, getT()]);
   const now = new Date();
   const today = istDay(now);
   const days = Array.from({ length: DAYS }, (_, i) => new Date(today.getTime() - i * 86_400_000));
@@ -217,9 +221,9 @@ export default async function BoilerPage({ searchParams }: { searchParams: Promi
   if (!shifts.length || !boilers.length) {
     return (
       <>
-        <PageHeader title="Boiler log" />
+        <PageHeader title={t("Boiler log")} />
         <InTank now={now} />
-        <EmptyState>No boilers or shifts are set up yet. Add them in Settings.</EmptyState>
+        <EmptyState>{t("No boilers or shifts are set up yet. Add them in Settings.")}</EmptyState>
         <TankLog sp={sp} />
       </>
     );
@@ -239,45 +243,45 @@ export default async function BoilerPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader title="Boiler log" sub="One reading for each boiler in each shift – entered here, or a tank reading in the Boiler Temp Log. A shift with neither turns red once it has ended." />
-      {shifts.some((s) => !s.confirmed) && <Banner>Shift timings are not confirmed by the plant yet. They can be changed in Settings.</Banner>}
+      <PageHeader title={t("Boiler log")} sub={t("One reading for each boiler in each shift – entered here, or a tank reading in the Boiler Temp Log. A shift with neither turns red once it has ended.")} />
+      {shifts.some((s) => !s.confirmed) && <Banner>{t("Shift timings are not confirmed by the plant yet. They can be changed in Settings.")}</Banner>}
 
       <InTank now={now} />
 
-      <TankGaps rows={tankLog} boilers={boilers} from={istDayStart(days[DAYS - 1])} now={now} canEdit={can(user, "masters")} />
+      <TankGaps rows={tankLog} boilers={boilers} from={istDayStart(days[DAYS - 1])} now={now} canEdit={can(user, "masters")} t={t} />
 
       {can(user, "boilerEntry") && (
-        <Card title="Enter a reading" className="mb-6">
+        <Card title={t("Enter a reading")} className="mb-6">
           <div id="entry" className="scroll-mt-32">
             {/* Remount when another cell is tapped so the fields take that cell's values. */}
-            <ActionForm key={`${dateStr}|${shiftId}|${boilerId}`} action={saveReading} submit={existing ? "Update reading" : "Save reading"}>
+            <ActionForm key={`${dateStr}|${shiftId}|${boilerId}`} action={saveReading} submit={t(existing ? "Update reading" : "Save reading")}>
               <div className="grid gap-3 sm:grid-cols-3">
-                <Field id="date" label="Date">
+                <Field id="date" label={t("Date")}>
                   <Input id="date" name="date" type="date" required max={today.toISOString().slice(0, 10)} defaultValue={dateStr} />
                 </Field>
-                <Field id="shiftId" label="Shift">
+                <Field id="shiftId" label={t("Shift")}>
                   <Select id="shiftId" name="shiftId" required defaultValue={shiftId}>
                     {shifts.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.startTime}–{s.endTime})</option>)}
                   </Select>
                 </Field>
-                <Field id="boilerId" label="Boiler">
+                <Field id="boilerId" label={t("Boiler")}>
                   <Select id="boilerId" name="boilerId" required defaultValue={boilerId}>
                     {boilers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                   </Select>
                 </Field>
-                <Field id="temperatureC" label="Temperature (°C)">
+                <Field id="temperatureC" label={t("Temperature (°C)")}>
                   <Input id="temperatureC" name="temperatureC" type="number" inputMode="decimal" step="0.01" min="0" max="999" defaultValue={existing?.temperatureC?.toString() ?? ""} />
                 </Field>
-                <Field id="pressureBar" label="Pressure (bar)">
+                <Field id="pressureBar" label={t("Pressure (bar)")}>
                   <Input id="pressureBar" name="pressureBar" type="number" inputMode="decimal" step="0.01" min="0" max="999" defaultValue={existing?.pressureBar?.toString() ?? ""} />
                 </Field>
-                <Field id="remarks" label="Remarks">
+                <Field id="remarks" label={t("Remarks")}>
                   <Textarea id="remarks" name="remarks" defaultValue={existing?.remarks ?? ""} />
                 </Field>
               </div>
               {existing && (
                 <p className="mt-2 text-sm text-amber-900">
-                  A reading for this boiler and shift was entered {fmtDateTime(existing.recordedAt)} by {existing.recordedBy ?? "–"}. Saving will replace it; the old values are kept in the history.
+                  {t("A reading for this boiler and shift was entered {at} by {by}. Saving will replace it; the old values are kept in the history.", { at: fmtDateTime(existing.recordedAt), by: existing.recordedBy ?? "–" })}
                 </p>
               )}
             </ActionForm>
@@ -288,10 +292,10 @@ export default async function BoilerPage({ searchParams }: { searchParams: Promi
       <div className="grid gap-6">
         {boilers.map((b) => (
           <section key={b.id}>
-            <h2 className="mb-2 text-base font-semibold text-slate-900">{b.name} – last {DAYS} days</h2>
+            <h2 className="mb-2 text-base font-semibold text-slate-900">{t("{name} – last {n} days", { name: b.name, n: DAYS })}</h2>
             <Table>
               <thead>
-                <tr><th>Date</th>{shifts.map((s) => <th key={s.id}>{s.name}</th>)}</tr>
+                <tr><th>{t("Date")}</th>{shifts.map((s) => <th key={s.id}>{s.name}</th>)}</tr>
               </thead>
               <tbody>
                 {days.map((day) => (
@@ -302,12 +306,12 @@ export default async function BoilerPage({ searchParams }: { searchParams: Promi
                       const w = shiftWindow(day, s);
                       const fromLog = !r && shiftCovered(tankLog, w.start, w.end, b.tankNos);
                       const [tone, text] = r
-                        ? ["border-green-200 bg-green-50 text-green-800", `✓ ${reading(r) || "Entered"}`]
+                        ? ["border-green-200 bg-green-50 text-green-800", `✓ ${reading(r) || t("Entered")}`]
                         : fromLog
-                          ? ["border-green-200 bg-green-50 text-green-800", "✓ Tank log"]
+                          ? ["border-green-200 bg-green-50 text-green-800", `✓ ${t("Tank log")}`]
                           : w.end <= now
-                          ? ["border-red-200 bg-red-50 text-red-800 font-medium", "Missing"]
-                          : ["border-slate-200 bg-white text-slate-600", w.start <= now ? "Due this shift" : "Not due yet"];
+                          ? ["border-red-200 bg-red-50 text-red-800 font-medium", t("Missing")]
+                          : ["border-slate-200 bg-white text-slate-600", t(w.start <= now ? "Due this shift" : "Not due yet")];
                       return (
                         <td key={s.id}>
                           <Link

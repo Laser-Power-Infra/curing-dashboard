@@ -3,6 +3,7 @@
 import { startTransition, useActionState, useRef, type ReactNode } from "react";
 import { btnClass } from "@/components/ui";
 import { FormMessage, type ActionState } from "@/components/ui/client";
+import { useT } from "@/components/i18n";
 
 export function ActionForm({
   action,
@@ -23,6 +24,7 @@ export function ActionForm({
   className?: string;
   children?: ReactNode;
 }) {
+  const t = useT();
   const form = useRef<HTMLFormElement>(null);
   const [state, send, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     const result = await action(prev, fd);
@@ -44,7 +46,7 @@ export function ActionForm({
       {children}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className={btnClass(variant)}>
-          {pending ? "Saving…" : submit}
+          {pending ? t("Saving…") : submit}
         </button>
         <FormMessage state={state} />
       </div>

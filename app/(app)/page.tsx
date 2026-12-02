@@ -9,7 +9,9 @@ import { fmtKm, fmtPct, istDay, istDayStart } from "@/lib/format";
 import { L } from "@/lib/labels";
 import { kindOf, nextAction, type Action, type Kind } from "@/lib/next-action";
 import { compliance, passRate } from "@/services/rules";
-import { Bi, EmptyState, STATUS } from "@/components/ui";
+import { EmptyState, STATUS } from "@/components/ui";
+import { Bi } from "@/components/ui/server";
+import { getLang, getT, pick } from "@/lib/i18n";
 import { ActionForm } from "@/components/action-form";
 import { one, qs, type SP } from "@/components/drums/shared";
 import { markDispatched, raiseRequisition } from "@/actions/transfers";
@@ -51,7 +53,7 @@ function defaultView(user: SessionUser): View {
 }
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<SP> }) {
-  const user = await viewer();
+  const [user, t, lang] = await Promise.all([viewer(), getT(), getLang()]);
   const asked = one((await searchParams).view);
   const view = VIEWS.find((v) => v.view === asked)?.view ?? defaultView(user);
   const now = new Date();
@@ -148,7 +150,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       const tank = log && !log.curingEndAt ? tankName(log) : null;
       const n = log ? tankOf(log) : null;
       const last = n ? readings.get(n)?.filter((r) => r.at <= now).at(-1) : null;
-      const detail = tank ? [tank, last ? `tank now ${Math.round(last.c)} °C` : null].filter(Boolean).join(" · ") : null;
+      const detail = tank ? [tank, last ? t("tank now {c} °C", { c: Math.round(last.c) }) : null].filter(Boolean).join(" · ") : null;
       return { d, log, req, a: { ...a, tone }, ladder, concerns: drumConcerns(d, readings, now, settings), detail };
     })
     .sort(
@@ -168,7 +170,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     if (a.action === "test") return <Link href={`/tests/new${qs({ log: log.id })}`} className={BIG_BTN}><Bi text={act.button} stack /></Link>;
     if (a.action === "requisition")
       return (
-        <ActionForm action={raiseRequisition} submit={act.button} confirm={`Raise a requisition for drum ${d.drumNo}?`} className={BIG_FORM}>
+        <ActionForm action={raiseRequisition} submit={pick(act.button, lang)} confirm={t("Raise a requisition for drum {drum}?", { drum: d.drumNo })} className={BIG_FORM}>
           <input type="hidden" name="ids" value={log.id} />
         </ActionForm>
       );
@@ -177,8 +179,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     return (
       <ActionForm
         action={markDispatched}
-        submit={act.button}
-        confirm={`Mark requisition ${req.reqNo} as dispatched? This sends the whole requisition: ${n === 1 ? "this drum only" : `all ${n} drums on it, not only drum ${d.drumNo}`}.`}
+        submit={pick(act.button, lang)}
+        confirm={t("Mark requisition {req} as dispatched? This sends the whole requisition: {which}.", { req: req.reqNo, which: n === 1 ? t("this drum only") : t("all {n} drums on it, not only drum {drum}", { n, drum: d.drumNo }) })}
         className={BIG_FORM}
       >
         <input type="hidden" name="id" value={req.id} />
@@ -218,15 +220,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const overdue = stat("TEST_OVERDUE").drums;
   const waiting = stat("PASSED", "REQUISITION_RAISED");
   const tiles = [
-    { label: `${settings.curingStartLimitHours}-h on time today`, value: onTime.pct == null ? "–" : fmtPct(onTime.pct), sub: onTime.pct == null ? "nothing due yet" : `${onTime.onTime} of ${onTime.due} drums`, href: "/office", tone: onTime.pct != null && onTime.pct < 100 ? "text-st-red" : "text-st-green" },
-    { label: "drums late now", value: late, sub: "not in tank", href: `/drums${qs({ status: "MISSING" })}`, tone: late > 0 ? "text-st-red" : "text-slate-900" },
-    { label: "tests overdue", value: overdue, sub: "drums", href: `/drums${qs({ status: "TEST_OVERDUE" })}`, tone: overdue > 0 ? "text-amber-900" : "text-slate-900" },
-    { label: "waiting for Polypark", value: fmtKm(waiting.m), sub: `${waiting.drums} drums passed, not sent`, href: "/transfers", tone: "text-slate-900" },
-    { label: "pass rate 30 days", value: fmtPct(passRate(tests.map((t) => t.result))), sub: `${tests.length} first tests`, href: "/tests", tone: "text-slate-900" },
+    { label: t("{h}-h on time today", { h: settings.curingStartLimitHours }), value: onTime.pct == null ? "–" : fmtPct(onTime.pct), sub: onTime.pct == null ? t("nothing due yet") : t("{n} of {total} drums", { n: onTime.onTime, total: onTime.due }), href: "/office", tone: onTime.pct != null && onTime.pct < 100 ? "text-st-red" : "text-st-green" },
+    { label: t("drums late now"), value: late, sub: t("not in tank"), href: `/drums${qs({ status: "MISSING" })}`, tone: late > 0 ? "text-st-red" : "text-slate-900" },
+    { label: t("tests overdue"), value: overdue, sub: t("drums"), href: `/drums${qs({ status: "TEST_OVERDUE" })}`, tone: overdue > 0 ? "text-amber-900" : "text-slate-900" },
+    { label: t("waiting for Polypark"), value: fmtKm(waiting.m), sub: t("{n} drums passed, not sent", { n: waiting.drums }), href: "/transfers", tone: "text-slate-900" },
+    { label: t("pass rate 30 days"), value: fmtPct(passRate(tests.map((x) => x.result))), sub: t("{n} first tests", { n: tests.length }), href: "/tests", tone: "text-slate-900" },
   ];
   // MD / production head / admin see the strip; operators see only their cards (guidelines §4).
   const manager = user.roles.some((r) => r === "MD" || r === "PRODUCTION_HEAD" || r === "ADMIN");
-  const team = view === "all" ? "All teams" : `${VIEWS.find((v) => v.view === view)!.label.split(" / ").at(-1)} team`;
+  const team = view === "all" ? t("All teams") : t("{team} team", { team: pick(VIEWS.find((v) => v.view === view)!.label, lang) });
   const people = kinds.length === 1 ? responsibleOf(kinds[0]).join(", ") : "";
   const openTotal = openStatuses.filter((s) => view === "all" || kindOf(s) === view).reduce((s, st) => s + stat(st).drums, 0);
 
@@ -247,10 +249,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </h1>
           <p className="text-[13px] text-white/80">{[team, people, "Sioplas 3 & 4"].filter(Boolean).join(" · ")}</p>
         </div>
-        <p className="flex flex-wrap gap-1.5 text-[13px] font-semibold" aria-label="Cards by urgency">
-          <span className="rounded-full bg-red-100 px-3 py-1 text-[#8a1c12]">{red.length} late</span>
-          <span className="rounded-full bg-amber-100 px-3 py-1 text-[#6b4e00]">{amber.length} due soon</span>
-          <span className="rounded-full bg-green-100 px-3 py-1 text-[#145c2a]">{green.length} OK</span>
+        <p className="flex flex-wrap gap-1.5 text-[13px] font-semibold" aria-label={t("Cards by urgency")}>
+          <span className="rounded-full bg-red-100 px-3 py-1 text-[#8a1c12]">{t("{n} late", { n: red.length })}</span>
+          <span className="rounded-full bg-amber-100 px-3 py-1 text-[#6b4e00]">{t("{n} due soon", { n: amber.length })}</span>
+          <span className="rounded-full bg-green-100 px-3 py-1 text-[#145c2a]">{t("{n} OK", { n: green.length })}</span>
         </p>
         <Tour />
       </header>
@@ -258,22 +260,22 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       {manager && (
         <section aria-labelledby="strip" className="rounded-lg border border-slate-200 bg-white p-3">
           <h2 id="strip" className="mb-2 flex items-center justify-between text-[13px] font-semibold text-slate-900">
-            Management strip
-            <Link href="/office" className="font-medium text-blue-700 underline">Office details</Link>
+            {t("Management strip")}
+            <Link href="/office" className="font-medium text-blue-700 underline">{t("Office details")}</Link>
           </h2>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {tiles.map((t) => (
-              <Link key={t.label} href={t.href} className="block rounded-md bg-slate-50 p-2.5 text-center hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700">
-                <div className={`text-2xl font-bold tabular-nums ${t.tone}`}>{t.value}</div>
-                <div className="text-xs font-medium text-slate-700">{t.label}</div>
-                <div className="text-xs text-slate-600">{t.sub}</div>
+            {tiles.map((tile) => (
+              <Link key={tile.label} href={tile.href} className="block rounded-md bg-slate-50 p-2.5 text-center hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700">
+                <div className={`text-2xl font-bold tabular-nums ${tile.tone}`}>{tile.value}</div>
+                <div className="text-xs font-medium text-slate-700">{tile.label}</div>
+                <div className="text-xs text-slate-600">{tile.sub}</div>
               </Link>
             ))}
           </div>
         </section>
       )}
 
-      <nav aria-label="Team" className="flex flex-wrap gap-2">
+      <nav aria-label={t("Team")} className="flex flex-wrap gap-2">
         {VIEWS.map((v) => (
           <Link
             key={v.view}
@@ -290,7 +292,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {cards.length < openTotal && (
         <p className="text-sm text-slate-600">
-          Showing {cards.length} of {openTotal} open drums (the oldest unloads first). <Link href="/drums" className="font-medium text-blue-700 underline">See all drums</Link>
+          {t("Showing {n} of {total} open drums (the oldest unloads first).", { n: cards.length, total: openTotal })} <Link href="/drums" className="font-medium text-blue-700 underline">{t("See all drums")}</Link>
         </p>
       )}
 
@@ -298,9 +300,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div role="status" className="rounded-xl border border-green-300 bg-green-50 p-6 text-center text-green-900">
           <div className="text-2xl font-bold">
             <span aria-hidden>✓ </span>
-            {L.allOk}
+            <Bi text={L.allOk} />
           </div>
-          <p className="mt-1 text-base">Abhi koi kaam der se nahi hai. / Nothing is late or due soon right now.</p>
+          <p className="mt-1 text-base">{t("Nothing is late or due soon right now.")}</p>
         </div>
       )}
 
@@ -322,19 +324,19 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <summary className="flex min-h-14 cursor-pointer items-center gap-2.5 px-4 text-lg font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-700">
             <span className="size-3 shrink-0 rounded-full bg-green-600" aria-hidden />
             <Bi text={L.allOk} /> <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-semibold tabular-nums text-slate-700">{green.length}</span>
-            <span className="ml-auto text-sm font-medium text-blue-700 underline">Kholein / Show</span>
+            <span className="ml-auto text-sm font-medium text-blue-700 underline">{t("Show")}</span>
           </summary>
           <div className="space-y-3 p-3">
             <ul className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">{green.slice(0, GREEN_SHOWN).map(card)}</ul>
             {green.length > GREEN_SHOWN && (
               <p className="text-sm text-slate-600">
-                and {green.length - GREEN_SHOWN} more that are on time. <Link href="/drums" className="font-medium text-blue-700 underline">See all drums</Link>
+                {t("and {n} more that are on time.", { n: green.length - GREEN_SHOWN })} <Link href="/drums" className="font-medium text-blue-700 underline">{t("See all drums")}</Link>
               </p>
             )}
           </div>
         </details>
       ) : (
-        cards.length === 0 && <EmptyState>Koi khula drum nahi / No open drums for this team</EmptyState>
+        cards.length === 0 && <EmptyState>{t("No open drums for this team")}</EmptyState>
       )}
     </div>
   );

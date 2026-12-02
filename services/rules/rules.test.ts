@@ -265,3 +265,11 @@ test("curingTypeOf – water tank, steam / autoclave, or unknown", () => {
   expect(curingTypeOf({ chamberTankText: "Steam Chamber" })).toBe("steam");
   expect(curingTypeOf({ chamberTankText: null })).toBeNull();
 });
+
+test("ERP drum no with TOP / BOT matches the plain number in the Curing Log (MD spec 30-Nov §7.3)", () => {
+  const now = ist("2026-11-25T08:00");
+  expect(matchDrums([drum("d1", "883TOP", "2026-11-24T08:00")], [log("c1", "883", "2026-11-24T10:00")], now, LIMIT).get("d1")).toEqual({ kind: "CURED", logId: "c1" });
+  // 915TOP and 915BOT on one day, no unload times, one "915" curing row: still ambiguous, so a person links them.
+  const two = matchDrums([drum("t", "915TOP", null, "2026-11-24"), drum("b", "915BOT", null, "2026-11-24")], [log("c1", "915", "2026-11-25T10:00")], now, LIMIT);
+  expect([two.get("t")?.kind, two.get("b")?.kind]).toEqual(["DATA_ERROR", "DATA_ERROR"]);
+});

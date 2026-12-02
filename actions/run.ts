@@ -3,23 +3,29 @@ import { can, requireUser, type Perm, type SessionUser } from "@/lib/auth";
 import { runRules } from "@/services/rules";
 import { Prisma } from "@/generated/prisma/client";
 import type { ActionState } from "@/components/ui/client";
+import { getT } from "@/lib/i18n";
 
-/** A refusal the user should read as written (validation, stale data). */
-export class Fail extends Error {}
+/** A refusal the user should read as written (validation, stale data). The message is an English template, shown in the chosen language. */
+export class Fail extends Error {
+  constructor(message: string, readonly params?: Record<string, string | number>) {
+    super(message);
+  }
+}
 
 export const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 
 /** Permission check, then `fn`. Only `Fail` messages reach the user; anything else is logged. */
 export async function run(perm: Perm, fn: (user: SessionUser) => Promise<string>): Promise<ActionState> {
-  const user = await requireUser();
-  if (!can(user, perm)) return { ok: false, message: "You don't have permission to do this." };
+  const [user, t] = await Promise.all([requireUser(), getT()]);
+  if (!can(user, perm)) return { ok: false, message: t("You don't have permission to do this.") };
   try {
     return { ok: true, message: await fn(user) };
   } catch (e) {
-    if (e instanceof Fail) return { ok: false, message: e.message };
-    if (isUniqueClash(e)) return { ok: false, message: "That name, code or email is already in use." };
+    // An already-translated message has no dictionary entry and passes through unchanged.
+    if (e instanceof Fail) return { ok: false, message: t(e.message, e.params) };
+    if (isUniqueClash(e)) return { ok: false, message: t("That name, code or email is already in use.") };
     console.error(e);
-    return { ok: false, message: "Could not save. Please try again." };
+    return { ok: false, message: t("Could not save. Please try again.") };
   }
 }
 
@@ -30,7 +36,7 @@ export async function refreshStatuses(by: string): Promise<string> {
     return "";
   } catch (e) {
     console.error(e);
-    return " Statuses will refresh at the next hourly check.";
+    return " " + (await getT())("Statuses will refresh at the next hourly check.");
   }
 }
 
@@ -40,7 +46,7 @@ export const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim
 export function num(fd: FormData, key: string, label: string, min: number, max: number): number {
   const s = str(fd, key);
   const n = Number(s);
-  if (!s || !Number.isFinite(n) || n < min || n > max) throw new Fail(`${label} must be a number from ${min} to ${max}.`);
+  if (!s || !Number.isFinite(n) || n < min || n > max) throw new Fail("{label} must be a number from {min} to {max}.", { label, min, max });
   return n;
 }
 

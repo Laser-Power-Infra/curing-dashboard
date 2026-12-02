@@ -3,9 +3,10 @@ import { can, viewer } from "@/lib/auth";
 import { fmtDateOnly, fmtDateTime, fmtM, toIstInput } from "@/lib/format";
 import { Banner, EmptyState, LinkButton, PageHeader } from "@/components/ui";
 import { NewCuringForm } from "@/components/curing/new-form";
+import { getT } from "@/lib/i18n";
 
 export default async function NewCuringPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await viewer();
+  const [user, t] = await Promise.all([viewer(), getT()]);
   const { drum: wanted } = await searchParams;
   const waiting = { isCuringItem: true, line: { inScope: true }, OR: [{ curingLogs: { none: {} } }, { curingLogs: { some: { testResult: "FAIL" as const } } }] };
   const include = { line: true, curingLogs: { orderBy: { cycleNo: "desc" as const }, take: 1 } };
@@ -23,7 +24,7 @@ export default async function NewCuringPage({ searchParams }: { searchParams: Pr
       id: d.id,
       drumNo: d.drumNo,
       line: d.line.name,
-      unload: d.unloadedAt ? fmtDateTime(d.unloadedAt) : `${fmtDateOnly(d.unloadDate)} · time unknown`,
+      unload: d.unloadedAt ? fmtDateTime(d.unloadedAt) : `${fmtDateOnly(d.unloadDate)} · ${t("time unknown")}`,
       item: d.coreItem,
       length: fmtM(d.lengthM),
       gridEntryId: d.gridEntryId,
@@ -33,13 +34,13 @@ export default async function NewCuringPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader title="New curing entry">
-        <LinkButton variant="secondary" href="/curing">Back to curing log</LinkButton>
+      <PageHeader title={t("New curing entry")}>
+        <LinkButton variant="secondary" href="/curing">{t("Back to curing log")}</LinkButton>
       </PageHeader>
       {!can(user, "curingEntry") ? (
-        <Banner>Only the curing team can add curing entries.</Banner>
+        <Banner>{t("Only the curing team can add curing entries.")}</Banner>
       ) : drums.length === 0 ? (
-        <EmptyState>No drums are waiting for curing right now</EmptyState>
+        <EmptyState>{t("No drums are waiting for curing right now")}</EmptyState>
       ) : (
         <NewCuringForm
           drums={drums}

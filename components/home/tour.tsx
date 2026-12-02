@@ -1,29 +1,31 @@
 "use client";
 // First-visit guided tour in a native <dialog>. Shown once per browser; the button opens it again.
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/components/i18n";
 
 const SEEN = "curing.homeTourSeen";
 const STEPS = [
   {
-    title: "Yeh card kya hai / What a card means",
-    body: "Har card ek drum hai. Us par likha hai agla kaam kya hai aur kab tak karna hai. / Each card is one drum. It shows the next job and the time limit.",
+    title: "What a card means",
+    body: "Each card is one drum. It shows the next job and the time limit.",
   },
   {
-    title: "Laal = der / Red = late",
-    body: "Laal matlab der ho gayi – abhi karein. Peela matlab 2 ghante ke andar karna hai. Hara matlab sab theek. / Red means late – act now. Yellow means due within 2 h. Green means on track.",
+    title: "Red = late",
+    body: "Red means late – act now. Yellow means due within 2 h. Green means on track.",
   },
   {
-    title: "Yahan dabayein / Tap here when you load the drum",
-    body: "Drum tank mein daalne ke baad card ka bada button dabayein. Har kaam ke baad aisa hi karein. / Tap the big button on the card when you load the drum. Do the same after every step.",
+    title: "Tap here when you load the drum",
+    body: "Tap the big button on the card when you load the drum. Do the same after every step.",
   },
   {
-    title: "Aapke Alerts / Your alerts",
-    body: "Der hone par WhatsApp par alert aata hai. Card par ✔ matlab kise bataya gaya, ⏳ matlab agla kise bataya jayega. / When a drum is late, WhatsApp alerts go out. On the card, ✔ shows who was told and ⏳ who is told next.",
+    title: "Your alerts",
+    body: "When a drum is late, WhatsApp alerts go out. On the card, ✔ shows who was told and ⏳ who is told next.",
   },
 ];
 const BTN = "inline-flex items-center justify-center rounded-md px-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700";
 
 export function Tour() {
+  const t = useT();
   const dialog = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState(0);
   const open = () => {
@@ -46,7 +48,7 @@ export function Tour() {
   return (
     <>
       <button type="button" onClick={open} className={`${BTN} min-h-11 border border-slate-300 bg-white !text-sm text-slate-800 hover:bg-slate-50`}>
-        Seekhein · Show tour
+        {t("Show tour")}
       </button>
       <dialog ref={dialog} aria-labelledby="tour-title" className="m-auto w-[min(92vw,26rem)] rounded-xl bg-white p-0 text-slate-900 shadow-xl backdrop:bg-black/50">
         <div className="space-y-4 p-5">
@@ -54,21 +56,21 @@ export function Tour() {
             {step + 1} / {STEPS.length}
           </p>
           <h2 id="tour-title" className="text-xl font-semibold">
-            {s.title}
+            {t(s.title)}
           </h2>
-          <p className="text-lg leading-7">{s.body}</p>
+          <p className="text-lg leading-7">{t(s.body)}</p>
           <div className="flex flex-wrap justify-between gap-2">
             <button type="button" onClick={() => dialog.current?.close()} className={`${BTN} min-h-12 text-slate-700 hover:bg-slate-100`}>
-              Band karein / Close
+              {t("Close")}
             </button>
             <div className="flex gap-2">
               {step > 0 && (
                 <button type="button" onClick={() => setStep(step - 1)} className={`${BTN} min-h-12 border border-slate-300 bg-white text-slate-800 hover:bg-slate-50`}>
-                  Peeche / Back
+                  {t("Back")}
                 </button>
               )}
               <button type="button" autoFocus onClick={() => (last ? dialog.current?.close() : setStep(step + 1))} className={`${BTN} min-h-12 bg-blue-700 text-(--on-solid) hover:bg-blue-800`}>
-                {last ? "Samajh gaya / Got it" : "Aage / Next"}
+                {t(last ? "Got it" : "Next")}
               </button>
             </div>
           </div>

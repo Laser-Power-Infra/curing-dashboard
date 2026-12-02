@@ -3,13 +3,15 @@ import { prisma } from "@/lib/prisma";
 import { can, viewer } from "@/lib/auth";
 import { fmtDateTime, fmtDuration, istDayStart, parseDateOnly } from "@/lib/format";
 import { Item } from "../drums/item";
-import { Button, DrumInfo, Field, Input, LinkButton, PageHeader, STATUS, Select, StatusChip, Table } from "@/components/ui";
+import { Button, Field, Input, LinkButton, PageHeader, STATUS, Select, Table } from "@/components/ui";
+import { DrumInfo, StatusChip } from "@/components/ui/server";
 import { PAGE_SIZE, facets, pageOf, searchOf } from "@/lib/table";
 import { DrumStatus, TestResult, TimeCheck } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
+import { getLang, getT, pick } from "@/lib/i18n";
 
 export default async function CuringPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const user = await viewer();
+  const [user, t, lang] = await Promise.all([viewer(), getT(), getLang()]);
   const mayWrite = can(user, "curingEntry");
   const sp = await searchParams;
   const one = (k: string) => (typeof sp[k] === "string" ? sp[k] : "");
@@ -33,19 +35,19 @@ export default async function CuringPage({ searchParams }: { searchParams: Promi
       ...(["party", "coreItem"] as const).map((k) => ({ drum: { [k]: { contains: q, mode: "insensitive" } } })),
     ];
 
-  const label = (v: string) => STATUS[v]?.label ?? v;
+  const label = (v: string) => (STATUS[v] ? pick(STATUS[v].label, lang) : v);
   const head = await facets(
     sp,
     {
-      lotNo: { header: "Lot no" },
-      coreDrumNo: { header: "Drum no" },
-      party: { header: "Party", on: "drum" },
-      productName: { header: "Item" },
-      cycleNo: { header: "Cycle", int: true },
-      xlpeCompound: { header: "Compound" },
-      timeCheck: { header: "Time check", label, values: Object.keys(TimeCheck) },
-      testResult: { header: "Result", label, values: Object.keys(TestResult) },
-      lotStatus: { header: "Status", param: "status", label, values: Object.keys(DrumStatus) },
+      lotNo: { header: t("Lot no") },
+      coreDrumNo: { header: t("Drum no") },
+      party: { header: t("Party"), on: "drum" },
+      productName: { header: t("Item") },
+      cycleNo: { header: t("Cycle"), int: true },
+      xlpeCompound: { header: t("Compound") },
+      timeCheck: { header: t("Time check"), label, values: Object.keys(TimeCheck) },
+      testResult: { header: t("Result"), label, values: Object.keys(TestResult) },
+      lotStatus: { header: t("Status"), param: "status", label, values: Object.keys(DrumStatus) },
     },
     async (field, others) =>
       field === "party"
@@ -62,34 +64,34 @@ export default async function CuringPage({ searchParams }: { searchParams: Promi
   ]);
   return (
     <>
-      <PageHeader title="Curing log" sub={`${total} ${total === 1 ? "entry" : "entries"}`}>
-        {mayWrite && <LinkButton href="/curing/new">New curing entry</LinkButton>}
+      <PageHeader title={t("Curing log")} sub={t(total === 1 ? "{n} entry" : "{n} entries", { n: total })}>
+        {mayWrite && <LinkButton href="/curing/new">{t("New curing entry")}</LinkButton>}
       </PageHeader>
 
       <form method="get" className="mb-4 grid grid-cols-2 items-end gap-3 sm:grid-cols-4">
-        <Field id="line" label="Line">
+        <Field id="line" label={t("Line")}>
           <Select id="line" name="line" defaultValue={line}>
-            <option value="">All lines</option>
+            <option value="">{t("All lines")}</option>
             {lines.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </Select>
         </Field>
-        <Field id="from" label="Started from">
+        <Field id="from" label={t("Started from")}>
           <Input id="from" name="from" type="date" defaultValue={one("from")} />
         </Field>
-        <Field id="to" label="Started to">
+        <Field id="to" label={t("Started to")}>
           <Input id="to" name="to" type="date" defaultValue={one("to")} />
         </Field>
         <div className="col-span-2 flex gap-2 sm:col-span-1">
-          <Button variant="secondary">Apply</Button>
-          <LinkButton variant="secondary" href="/curing">Clear</LinkButton>
+          <Button variant="secondary">{t("Apply")}</Button>
+          <LinkButton variant="secondary" href="/curing">{t("Clear")}</LinkButton>
         </div>
       </form>
 
       <Table server={{ total, page, pageSize: PAGE_SIZE, q, filters: head.filters }}>
           <thead>
             <tr>
-              <th>Lot no</th><th>Drum no</th><th>Party</th><th>Item</th><th>Cycle</th><th>Tank</th><th>Compound</th><th>Start</th><th>End</th>
-              <th>Planned / actual</th><th>Deviation</th><th>Time check</th><th>Test due</th><th>Result</th><th>Status</th><th></th>
+              <th>{t("Lot no")}</th><th>{t("Drum no")}</th><th>{t("Party")}</th><th>{t("Item")}</th><th>{t("Cycle")}</th><th>{t("Tank")}</th><th>{t("Compound")}</th><th>{t("Start")}</th><th>{t("End")}</th>
+              <th>{t("Planned / actual")}</th><th>{t("Deviation")}</th><th>{t("Time check")}</th><th>{t("Test due")}</th><th>{t("Result")}</th><th>{t("Status")}</th><th></th>
             </tr>
           </thead>
           <tbody>
@@ -112,7 +114,7 @@ export default async function CuringPage({ searchParams }: { searchParams: Promi
                 <td className="whitespace-nowrap">{fmtDateTime(r.testDueAt)}</td>
                 <td><StatusChip status={r.testResult} /></td>
                 <td><StatusChip status={r.lotStatus} /></td>
-                <td>{mayWrite && !r.curingEndAt && <LinkButton variant="secondary" href={`/curing/${r.id}/end`} className="whitespace-nowrap">End curing</LinkButton>}</td>
+                <td>{mayWrite && !r.curingEndAt && <LinkButton variant="secondary" href={`/curing/${r.id}/end`} className="whitespace-nowrap">{t("End curing")}</LinkButton>}</td>
               </tr>
             ))}
           </tbody>

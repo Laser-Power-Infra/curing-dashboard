@@ -12,6 +12,7 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from "reac
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { PAGE_SIZE, type ServerTable } from "@/lib/table";
+import { useT } from "@/components/i18n";
 
 type Col = { th: HTMLTableCellElement; host: HTMLElement; index: number; label: string; hasText: boolean };
 type Option = { value: string; label: string; count: number };
@@ -36,6 +37,7 @@ const pageBtn = "inline-flex min-h-10 items-center rounded-md border border-slat
 const thin = "[scrollbar-color:var(--color-slate-300)_transparent] [scrollbar-width:thin]";
 
 export function Table({ children, server }: { children: ReactNode; server?: ServerTable }) {
+  const t = useT();
   const router = useRouter();
   const [busy, startTransition] = useTransition();
   const table = useRef<HTMLTableElement>(null);
@@ -145,16 +147,16 @@ export function Table({ children, server }: { children: ReactNode; server?: Serv
     const active = !!q || on.length > 0;
     if (bar.current) bar.current.hidden = rows.length < SEARCH_FROM && !active;
     if (countEl.current)
-      countEl.current.textContent = shown === 0 ? "0 rows" : `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, shown)} of ${shown}${active ? ` (filtered from ${rows.length})` : ""}`;
+      countEl.current.textContent = shown === 0 ? t("0 rows") : t(active ? "{from}–{to} of {n} (filtered from {all})" : "{from}–{to} of {n}", { from: (page - 1) * PAGE_SIZE + 1, to: Math.min(page * PAGE_SIZE, shown), n: shown, all: rows.length });
     if (empty.current) empty.current.hidden = shown > 0 || !active;
     if (pager.current) {
       pager.current.hidden = last <= 1;
       const [prev, text, next] = Array.from(pager.current.children) as [HTMLButtonElement, HTMLElement, HTMLButtonElement];
       prev.disabled = page <= 1;
       next.disabled = page >= last;
-      text.textContent = `Page ${page} of ${last}`;
+      text.textContent = t("Page {page} of {last}", { page, last });
     }
-  }, [isServer, query, filters, version, cpage]);
+  }, [isServer, query, filters, version, cpage, t]);
   const turn = (by: number) => {
     setCpage((p) => Math.max(1, Math.min(lastPage.current, Math.min(p, lastPage.current) + by)));
     if (scroller.current) scroller.current.scrollTop = 0;
@@ -206,38 +208,38 @@ export function Table({ children, server }: { children: ReactNode; server?: Serv
         {server ? (
           server.q !== null && (
             <label className="relative block w-full sm:w-72">
-              <span className="sr-only">Search all rows</span>
+              <span className="sr-only">{t("Search all rows")}</span>
               <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-500"><Icon d={SEARCH} /></span>
-              <input ref={searchEl} type="search" defaultValue={server.q} onChange={(e) => soon({ q: e.target.value.trim() || null })} placeholder="Search all rows" className={field} />
+              <input ref={searchEl} type="search" defaultValue={server.q} onChange={(e) => soon({ q: e.target.value.trim() || null })} placeholder={t("Search all rows")} className={field} />
             </label>
           )
         ) : (
           <label className="relative block w-full sm:w-72">
-            <span className="sr-only">Search this table</span>
+            <span className="sr-only">{t("Search this table")}</span>
             <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-500"><Icon d={SEARCH} /></span>
-            <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setCpage(1); }} placeholder="Search this table" className={field} />
+            <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setCpage(1); }} placeholder={t("Search this table")} className={field} />
           </label>
         )}
         {server ? (
           <span role="status" className="text-sm text-slate-600">
-            {busy ? "Loading…" : server.total === 0 ? "0 rows" : `${(server.page - 1) * server.pageSize + 1}–${Math.min(server.page * server.pageSize, server.total)} of ${server.total}`}
+            {busy ? t("Loading…") : server.total === 0 ? t("0 rows") : t("{from}–{to} of {n}", { from: (server.page - 1) * server.pageSize + 1, to: Math.min(server.page * server.pageSize, server.total), n: server.total })}
           </span>
         ) : (
           <span ref={countEl} role="status" className="text-sm text-slate-600" />
         )}
-        {filtering && <button type="button" onClick={clear} className={`${link} min-h-10 text-sm`}>Clear filters</button>}
+        {filtering && <button type="button" onClick={clear} className={`${link} min-h-10 text-sm`}>{t("Clear filters")}</button>}
         {server && pages > 1 && (
-          <nav aria-label="Pages" className="ml-auto flex items-center gap-2 text-sm text-slate-600">
-            <button type="button" disabled={server.page <= 1 || busy} onClick={() => go({ page: String(server.page - 1) })} className={pageBtn}>Previous</button>
-            <span className="whitespace-nowrap">Page {server.page} of {pages}</span>
-            <button type="button" disabled={server.page >= pages || busy} onClick={() => go({ page: String(server.page + 1) })} className={pageBtn}>Next</button>
+          <nav aria-label={t("Pages")} className="ml-auto flex items-center gap-2 text-sm text-slate-600">
+            <button type="button" disabled={server.page <= 1 || busy} onClick={() => go({ page: String(server.page - 1) })} className={pageBtn}>{t("Previous")}</button>
+            <span className="whitespace-nowrap">{t("Page {page} of {last}", { page: server.page, last: pages })}</span>
+            <button type="button" disabled={server.page >= pages || busy} onClick={() => go({ page: String(server.page + 1) })} className={pageBtn}>{t("Next")}</button>
           </nav>
         )}
         {!server && (
-          <nav ref={pager} hidden aria-label="Pages" className="ml-auto flex items-center gap-2 text-sm text-slate-600">
-            <button type="button" onClick={() => turn(-1)} className={pageBtn}>Previous</button>
+          <nav ref={pager} hidden aria-label={t("Pages")} className="ml-auto flex items-center gap-2 text-sm text-slate-600">
+            <button type="button" onClick={() => turn(-1)} className={pageBtn}>{t("Previous")}</button>
             <span className="whitespace-nowrap" />
-            <button type="button" onClick={() => turn(1)} className={pageBtn}>Next</button>
+            <button type="button" onClick={() => turn(1)} className={pageBtn}>{t("Next")}</button>
           </nav>
         )}
       </div>
@@ -250,7 +252,7 @@ export function Table({ children, server }: { children: ReactNode; server?: Serv
           {children}
         </table>
         <div ref={empty} hidden={server ? server.total > 0 : true} className="px-4 py-10 text-center text-sm text-slate-600">
-          {filtering ? <>No rows match. <button type="button" onClick={clear} className={link}>Clear filters</button></> : "Nothing here yet."}
+          {filtering ? <>{t("No rows match.")} <button type="button" onClick={clear} className={link}>{t("Clear filters")}</button></> : t("Nothing here yet.")}
         </div>
       </div>
 
@@ -261,7 +263,7 @@ export function Table({ children, server }: { children: ReactNode; server?: Serv
           return createPortal(
             <button
               type="button"
-              aria-label={`Filter by ${c.label}${on ? " (filter on)" : ""}`}
+              aria-label={t(on ? "Filter by {col} (filter on)" : "Filter by {col}", { col: c.label })}
               aria-haspopup="dialog"
               onClick={(e) => openFor(c, e.currentTarget)}
               className={`absolute inset-0 flex cursor-pointer items-center justify-end pr-2.5 hover:bg-slate-900/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-700 print:hidden ${
@@ -279,7 +281,7 @@ export function Table({ children, server }: { children: ReactNode; server?: Serv
         ref={pop}
         popover="auto"
         role="dialog"
-        aria-label={open ? `Filter by ${open.col.label}` : undefined}
+        aria-label={open ? t("Filter by {col}", { col: open.col.label }) : undefined}
         onToggle={(e) => {
           if (e.newState !== "closed" || e.currentTarget.matches(":popover-open")) return;
           setOpen(null);
@@ -293,17 +295,17 @@ export function Table({ children, server }: { children: ReactNode; server?: Serv
         {open && (
           <>
             <label className="relative block">
-              <span className="sr-only">Search {open.col.label} values</span>
+              <span className="sr-only">{t("Search {col} values", { col: open.col.label })}</span>
               <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-500"><Icon d={SEARCH} /></span>
-              <input type="search" value={optQuery} onChange={(e) => setOptQuery(e.target.value)} placeholder={`Search ${open.col.label.toLowerCase()}`} className={field} />
+              <input type="search" value={optQuery} onChange={(e) => setOptQuery(e.target.value)} placeholder={t("Search {col}", { col: open.col.label.toLowerCase() })} className={field} />
             </label>
             <div className="flex items-center justify-between px-1 py-2 text-xs text-slate-600">
-              <span>{picked.length ? `${picked.length} ticked` : "Tick values to show only those rows"}</span>
+              <span>{picked.length ? t("{n} ticked", { n: picked.length }) : t("Tick values to show only those rows")}</span>
               <span className="flex gap-2">
                 {needle && options.length > 0 && (
-                  <button type="button" onClick={() => setPicked([...new Set([...picked, ...options.map((o) => o.value)])])} className={link}>Tick all {options.length}</button>
+                  <button type="button" onClick={() => setPicked([...new Set([...picked, ...options.map((o) => o.value)])])} className={link}>{t("Tick all {n}", { n: options.length })}</button>
                 )}
-                {picked.length > 0 && <button type="button" onClick={() => setPicked([])} className={link}>Clear</button>}
+                {picked.length > 0 && <button type="button" onClick={() => setPicked([])} className={link}>{t("Clear")}</button>}
               </span>
             </div>
             <ul style={{ maxHeight: open.listMax }} className={`overflow-y-auto ${thin}`}>
@@ -316,13 +318,13 @@ export function Table({ children, server }: { children: ReactNode; server?: Serv
                       onChange={(e) => setPicked(e.target.checked ? [...picked, o.value] : picked.filter((p) => p !== o.value))}
                       className="size-4 accent-blue-700"
                     />
-                    <span className={`min-w-0 flex-1 truncate ${o.value === BLANK ? "text-slate-500" : ""}`} title={o.label}>{o.label}</span>
+                    <span className={`min-w-0 flex-1 truncate ${o.value === BLANK ? "text-slate-500" : ""}`} title={o.label}>{o.value === BLANK ? t(BLANK) : o.label}</span>
                     <span className="text-xs text-slate-500">{o.count}</span>
                   </label>
                 </li>
               ))}
-              {!options.length && <li className="px-1 py-3 text-slate-600">No value matches.</li>}
-              {options.length > 300 && <li className="px-1 py-2 text-xs text-slate-600">Showing the first 300. Search to narrow the list.</li>}
+              {!options.length && <li className="px-1 py-3 text-slate-600">{t("No value matches.")}</li>}
+              {options.length > 300 && <li className="px-1 py-2 text-xs text-slate-600">{t("Showing the first 300. Search to narrow the list.")}</li>}
             </ul>
           </>
         )}

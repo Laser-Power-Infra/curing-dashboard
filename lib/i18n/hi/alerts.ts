@@ -1,0 +1,35 @@
+// Alerts & escalations page. Alert message bodies are data (WhatsApp texts stay English) and are not here.
+const alerts: Record<string, string> = {
+  "Alerts & escalations": "Alerts और escalation",
+  "Every WhatsApp message the dashboard has sent or tried to send, and what is still open.": "Dashboard ने जो भी WhatsApp message भेजा या भेजने की कोशिश की, और जो अभी खुला है।",
+  "Test mode is on.": "Test mode चालू है।",
+  "Messages go only to the test numbers and are labelled [TEST]. Plant staff and the MD do not receive them.": "Message सिर्फ़ test numbers पर जाते हैं और उन पर [TEST] लिखा होता है। Plant staff और MD को ये नहीं मिलते।",
+  "No open escalations right now.": "अभी कोई खुली escalation नहीं।",
+  "{n} open": "{n} खुली",
+  What: "क्या",
+  About: "किसके बारे में",
+  "Due since": "कब से due",
+  Message: "Message",
+  "Next level": "अगला level",
+  "Sent {at}": "भेजा {at}",
+  "lot {no}": "lot {no}",
+  "Level {n} was due {at} → {who}": "Level {n} {at} को due था → {who}",
+  "Level {n} due {at} → {who}": "Level {n} {at} को due → {who}",
+  "nobody set": "कोई तय नहीं",
+  "This is the last level": "यह आख़िरी level है",
+  "Nobody set for this level": "इस level के लिए कोई तय नहीं",
+  "Alert log": "Alert log",
+  Alert: "Alert",
+  Delivery: "Delivery",
+  "Sent / queued": "भेजा / queue में",
+  Number: "Number",
+  Tries: "कोशिशें",
+  Reply: "जवाब",
+  "queued {at}": "queue में {at}",
+  "No reply": "कोई जवाब नहीं",
+  "Show message": "Message दिखाएँ",
+  // Delivery states
+  "Failed to send": "नहीं भेज पाए",
+  // WhatsApp poll answers
+};
+export default alerts;

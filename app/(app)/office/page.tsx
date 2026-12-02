@@ -10,6 +10,7 @@ import { fmtDateTime, fmtDuration, fmtKm, fmtM, fmtPct, hoursBetween, istDay } f
 import { Banner, Card, Chip, EmptyState, KpiTile, PageHeader, STATUS, Table, type Tone } from "@/components/ui";
 import { one, qs, sentSince, type SP } from "@/components/drums/shared";
 import { HISTORICAL } from "@/services/sheet-import";
+import { getT } from "@/lib/i18n";
 
 const DAY_MS = 86_400_000;
 const BAR: Record<Tone, string> = { red: "bg-red-600", amber: "bg-amber-500", blue: "bg-blue-600", green: "bg-green-600", grey: "bg-slate-400" };
@@ -27,7 +28,7 @@ const PIPELINE: [DrumStatus, string][] = [
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
 export default async function OverviewPage({ searchParams }: { searchParams: Promise<SP> }) {
-  await viewer();
+  const [, t] = await Promise.all([viewer(), getT()]);
   const line = one((await searchParams).line);
   const now = new Date();
   const today = istDay(now);
@@ -91,10 +92,10 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     const v = stat(s);
     return <KpiTile label={label} value={v.drums} sub={fmtKm(v.m)} tone={STATUS[s].tone} href={drumsHref({ status: s })} />;
   };
-  const pipeline = PIPELINE.map(([s, label]) => ({ s, label, ...stat(s) }));
+  const pipeline = PIPELINE.map(([s, label]) => ({ s, label: t(label), ...stat(s) }));
 
   const lines = allLines.filter((l) => !line || l.code === line);
-  const responsibleNames = responsible.map((r) => r.person.name).join(", ") || "Nobody set";
+  const responsibleNames = responsible.map((r) => r.person.name).join(", ") || t("Nobody set");
 
   const comp = (lineId: string, day: Date, shift?: string) =>
     compliance(
@@ -109,19 +110,19 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     return (
       <td className="tabular-nums">
         <Link href={`/drums${qs({ line: lineCode, date: isoDay(day) })}`} className="inline-flex min-h-11 flex-col justify-center text-blue-700 underline">
-          {c.pct == null ? "Nothing due" : `${fmtPct(c.pct)} (${c.onTime} of ${c.due})`}
+          {c.pct == null ? t("Nothing due") : t("{pct} ({onTime} of {due})", { pct: fmtPct(c.pct), onTime: c.onTime, due: c.due })}
         </Link>
-        {!shift && c.unknownTime > 0 && <div className="text-xs text-slate-600">{c.unknownTime} time unknown</div>}
+        {!shift && c.unknownTime > 0 && <div className="text-xs text-slate-600">{t("{n} time unknown", { n: c.unknownTime })}</div>}
       </td>
     );
   };
 
-  const results = tests.map((t) => t.result);
+  const results = tests.map((x) => x.result);
   const passed = results.filter((r) => r === "PASS").length;
 
   const openEsc = new Map<string, { person: string; level: number; count: number }>();
   for (const e of escalations) {
-    const person = e.alert?.person?.name ?? "Not assigned";
+    const person = e.alert?.person?.name ?? t("Not assigned");
     const row = openEsc.get(`${person}|${e.level}`) ?? { person, level: e.level, count: 0 };
     row.count++;
     openEsc.set(`${person}|${e.level}`, row);
@@ -129,24 +130,24 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const escRows = [...openEsc.values()].sort((a, b) => b.level - a.level || a.person.localeCompare(b.person));
 
   const stale = !lastSync || hoursBetween(lastSync.startedAt, now) > settings.staleFeedHours;
-  const complianceHelp = `Drums whose curing started within ${settings.curingStartLimitHours} h of unload ÷ drums due (unloaded more than ${settings.curingStartLimitHours} h ago, curing items only, Data errors left out) × 100. By unload time. Drums with no unload time are left out and counted separately.`;
-  const passHelp = "Passed ÷ (passed + failed) × 100, counting hot set tests of the first curing cycle only, tested in the last 30 days.";
+  const complianceHelp = t("Drums whose curing started within {h} h of unload ÷ drums due (unloaded more than {h} h ago, curing items only, Data errors left out) × 100. By unload time. Drums with no unload time are left out and counted separately.", { h: settings.curingStartLimitHours });
+  const passHelp = t("Passed ÷ (passed + failed) × 100, counting hot set tests of the first curing cycle only, tested in the last 30 days.");
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Office overview" sub={`As of ${fmtDateTime(now)} IST`} />
+      <PageHeader title={t("Office overview")} sub={t("As of {at} IST", { at: fmtDateTime(now) })} />
 
       {sentEarly.length > 0 && (
         <div role="alert" className="rounded-lg border-2 border-st-red bg-red-50 px-4 py-3 text-sm text-red-900">
           <p className="text-base font-bold text-st-red">
-            Test se pehle bheja / Sent before test – {sentEarly.length} drum{sentEarly.length === 1 ? "" : "s"} in the last 30 days
+            {t(sentEarly.length === 1 ? "Test se pehle bheja / Sent before test – {n} drum in the last 30 days" : "Test se pehle bheja / Sent before test – {n} drums in the last 30 days", { n: sentEarly.length })}
           </p>
           <p className="mt-1">
-            Sent to Polypark before a Pass result:{" "}
+            {t("Sent to Polypark before a Pass result:")}{" "}
             {sentEarly.map((l, i) => (
               <span key={l.id}>
                 {i ? ", " : ""}
-                {l.drum ? <Link href={`/drums/${l.drum.id}`} className="font-medium underline">{l.drum.drumNo}</Link> : "–"} (sent {fmtDateTime(l.sentDate)})
+                {l.drum ? <Link href={`/drums/${l.drum.id}`} className="font-medium underline">{l.drum.drumNo}</Link> : "–"} {t("(sent {at})", { at: fmtDateTime(l.sentDate) })}
               </span>
             ))}
           </p>
@@ -158,31 +159,33 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
           <ul className="space-y-1">
             {stale && (
               <li>
-                Drum feed is not up to date: {lastSync ? `the last sync was ${fmtDateTime(lastSync.startedAt)}, ${Math.floor(hoursBetween(lastSync.startedAt, now))} hours ago. It should run at least every ${settings.staleFeedHours} hours` : "no sync has run yet"}.
+                {lastSync
+                  ? t("Drum feed is not up to date: the last sync was {at}, {n} hours ago. It should run at least every {max} hours.", { at: fmtDateTime(lastSync.startedAt), n: Math.floor(hoursBetween(lastSync.startedAt, now)), max: settings.staleFeedHours })
+                  : t("Drum feed is not up to date: no sync has run yet.")}
               </li>
             )}
             {dataErrors > 0 && (
               <li>
                 <Link href={`/tracker${qs({ tab: "data-error", line })}`} className="font-medium underline">
-                  {dataErrors} drum{dataErrors === 1 ? "" : "s"} with a Data error
+                  {t(dataErrors === 1 ? "{n} drum with a Data error" : "{n} drums with a Data error", { n: dataErrors })}
                 </Link>{" "}
-                need a person to link them.
+                {t("need a person to link them.")}
               </li>
             )}
             {noTime > 0 && (
               <li>
                 <Link href={drumsHref({ time: "unknown" })} className="font-medium underline">
-                  {noTime} drum{noTime === 1 ? "" : "s"} with no unload time
+                  {t(noTime === 1 ? "{n} drum with no unload time" : "{n} drums with no unload time", { n: noTime })}
                 </Link>
-                : the {settings.curingStartLimitHours}-hour check cannot run on them.
+                {t(": the {h}-hour check cannot run on them.", { h: settings.curingStartLimitHours })}
               </li>
             )}
           </ul>
         </Banner>
       )}
 
-      <nav aria-label="Line" className="flex gap-1 overflow-x-auto">
-        {[{ code: undefined as string | undefined, name: "All lines" }, ...allLines].map((l) => (
+      <nav aria-label={t("Line")} className="flex gap-1 overflow-x-auto">
+        {[{ code: undefined as string | undefined, name: t("All lines") }, ...allLines].map((l) => (
           <Link
             key={l.code ?? "all"}
             href={`/office${qs({ line: l.code })}`}
@@ -197,21 +200,21 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       </nav>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {tile("MISSING", "Missing now")}
-        {tile("IN_CURING", "In curing")}
-        {tile("AWAITING_TEST", "Awaiting test")}
-        {tile("TEST_OVERDUE", "Test overdue")}
-        {tile("FAILED", "Failed")}
-        {tile("PASSED", "Passed – ready to send")}
-        <KpiTile label="Sent today" value={sentToday._count._all} sub={fmtKm(sentToday._sum.lengthM ?? 0)} href={drumsHref({ status: "SENT", sent: "today" })} />
-        <KpiTile label="Sent this week" value={sentWeek._count._all} sub={fmtKm(sentWeek._sum.lengthM ?? 0)} href={drumsHref({ status: "SENT", sent: "week" })} />
+        {tile("MISSING", t("Missing now"))}
+        {tile("IN_CURING", t("In curing"))}
+        {tile("AWAITING_TEST", t("Awaiting test"))}
+        {tile("TEST_OVERDUE", t("Test overdue"))}
+        {tile("FAILED", t("Failed"))}
+        {tile("PASSED", t("Passed – ready to send"))}
+        <KpiTile label={t("Sent today")} value={sentToday._count._all} sub={fmtKm(sentToday._sum.lengthM ?? 0)} href={drumsHref({ status: "SENT", sent: "today" })} />
+        <KpiTile label={t("Sent this week")} value={sentWeek._count._all} sub={fmtKm(sentWeek._sum.lengthM ?? 0)} href={drumsHref({ status: "SENT", sent: "week" })} />
       </div>
 
       {noRecipe.length > 0 && (
-        <Card title="Products without an approved recipe (curing rows, last 30 days)">
+        <Card title={t("Products without an approved recipe (curing rows, last 30 days)")}>
           <Table>
             <thead>
-              <tr><th>Product</th><th>Compound</th><th>Curing rows</th></tr>
+              <tr><th>{t("Product")}</th><th>{t("Compound")}</th><th>{t("Curing rows")}</th></tr>
             </thead>
             <tbody>
               {noRecipe.map((r) => (
@@ -226,7 +229,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </Card>
       )}
 
-      <Card title="Pipeline">
+      <Card title={t("Pipeline")}>
         <div className="mb-3 flex h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden>
           {pipeline.map((p) => (
             <div key={p.s} className={BAR[STATUS[p.s].tone]} style={{ flexGrow: p.drums }} />
@@ -240,7 +243,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
                   <span className={`size-2 shrink-0 rounded-full ${BAR[STATUS[p.s].tone]}`} aria-hidden />
                   {p.label}
                 </div>
-                <div className="text-base font-semibold tabular-nums text-slate-900">{p.drums} drums</div>
+                <div className="text-base font-semibold tabular-nums text-slate-900">{t("{n} drums", { n: p.drums })}</div>
                 <div className="text-xs tabular-nums text-slate-600">{fmtKm(p.m)}</div>
               </Link>
             </li>
@@ -248,9 +251,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         </ol>
       </Card>
 
-      <Card title="Missing drums now">
+      <Card title={t("Missing drums now")}>
         {missing.length === 0 ? (
-          <EmptyState>No missing drums right now</EmptyState>
+          <EmptyState>{t("No missing drums right now")}</EmptyState>
         ) : (
           <div className="space-y-4">
             {lines
@@ -259,20 +262,20 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
               .map(({ l, drums }) => (
                 <div key={l.id}>
                   <h3 className="mb-1 text-sm font-medium text-slate-900">
-                    {l.name} · {drums.length} missing · {fmtKm(drums.reduce((s, d) => s + Number(d.lengthM), 0))}
+                    {l.name} · {t("{n} missing", { n: drums.length })} · {fmtKm(drums.reduce((s, d) => s + Number(d.lengthM), 0))}
                   </h3>
                   <ul className="space-y-2">
                     {drums.map((d) => (
                       <li key={d.id}>
                         <Link href={`/drums/${d.id}`} className="block rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900 hover:border-red-400 focus-visible:outline-2 focus-visible:outline-blue-700">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-semibold">Drum {d.drumNo} · {fmtM(d.lengthM)}</span>
-                            <Chip tone="red">Level {d.tracker?.escalationLevel ?? 0}</Chip>
+                            <span className="font-semibold">{t("Drum {no}", { no: d.drumNo })} · {fmtM(d.lengthM)}</span>
+                            <Chip tone="red">{t("Level {n}", { n: d.tracker?.escalationLevel ?? 0 })}</Chip>
                           </div>
                           <div>
-                            Unloaded {fmtDateTime(d.unloadedAt)} · <span className="font-semibold">{d.unloadedAt ? fmtDuration(hoursBetween(d.unloadedAt, now)) : "–"}</span> since unload
+                            {t("Unloaded {at}", { at: fmtDateTime(d.unloadedAt) })} · <span className="font-semibold">{d.unloadedAt ? fmtDuration(hoursBetween(d.unloadedAt, now)) : "–"}</span> {t("since unload")}
                           </div>
-                          <div>Responsible: {responsibleNames}</div>
+                          <div>{t("Responsible: {names}", { names: responsibleNames })}</div>
                         </Link>
                       </li>
                     ))}
@@ -283,16 +286,16 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         )}
       </Card>
 
-      <Card title={<span title={complianceHelp}>{settings.curingStartLimitHours}-hour compliance <span aria-hidden>ⓘ</span></span>}>
+      <Card title={<span title={complianceHelp}>{t("{h}-hour compliance", { h: settings.curingStartLimitHours })} <span aria-hidden>ⓘ</span></span>}>
         {lines.length === 0 ? (
-          <EmptyState>No lines are set up for curing checks</EmptyState>
+          <EmptyState>{t("No lines are set up for curing checks")}</EmptyState>
         ) : (
           <Table>
             <thead>
               <tr>
-                <th>Line / shift</th>
-                <th>Today</th>
-                <th>Yesterday</th>
+                <th>{t("Line / shift")}</th>
+                <th>{t("Today")}</th>
+                <th>{t("Yesterday")}</th>
               </tr>
             </thead>
             <tbody>
@@ -316,25 +319,25 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
       </Card>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card title={<span title={passHelp}>Pass rate, last 30 days <span aria-hidden>ⓘ</span></span>}>
+        <Card title={<span title={passHelp}>{t("Pass rate, last 30 days")} <span aria-hidden>ⓘ</span></span>}>
           <Link href="/tests" className="block min-h-11 focus-visible:outline-2 focus-visible:outline-blue-700">
             <div className="text-[28px] leading-8 font-semibold tabular-nums text-slate-900">{fmtPct(passRate(results))}</div>
             <div className="text-xs text-slate-600">
-              {results.length === 0 ? "No first-cycle tests in the last 30 days" : `${passed} passed of ${results.length} first-cycle tests`}
+              {results.length === 0 ? t("No first-cycle tests in the last 30 days") : t("{passed} passed of {n} first-cycle tests", { passed, n: results.length })}
             </div>
           </Link>
         </Card>
 
-        <Card title="Open escalations">
+        <Card title={t("Open escalations")}>
           {escRows.length === 0 ? (
-            <EmptyState>No open escalations</EmptyState>
+            <EmptyState>{t("No open escalations")}</EmptyState>
           ) : (
             <Table>
               <thead>
                 <tr>
-                  <th>Person</th>
-                  <th>Level</th>
-                  <th>Open</th>
+                  <th>{t("Person")}</th>
+                  <th>{t("Level")}</th>
+                  <th>{t("Open")}</th>
                 </tr>
               </thead>
               <tbody>

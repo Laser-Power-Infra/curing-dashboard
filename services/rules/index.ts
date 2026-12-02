@@ -36,7 +36,8 @@ export type MatchOutcome =
   | { kind: "TIME_UNKNOWN" } // not matched, no unload time: no 6-hour check
   | { kind: "DATA_ERROR" };
 
-const drumKey = (s: string) => s.trim().toUpperCase();
+// "883TOP" / "915 BOT" in the ERP is drum 883 / 915 in the Curing Log (MD spec 30-Nov §7.3).
+const drumKey = (s: string) => s.trim().toUpperCase().replace(/\s*-?\s*(TOP|BOT|BOTTOM)$/, "");
 
 /** Pass only in-scope curing-item drums. Returns one outcome per drum id. */
 export function matchDrums(drums: MatchDrum[], logs: MatchLog[], now: Date, limitHours: number): Map<string, MatchOutcome> {

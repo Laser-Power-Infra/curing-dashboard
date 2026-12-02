@@ -4,12 +4,14 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { viewer } from "@/lib/auth";
 import { fmtDateOnly, fmtDateTime, fmtDuration, fmtM, hoursBetween, parseDateOnly } from "@/lib/format";
-import { Button, Chip, Field, Input, PageHeader, Select, StatusChip, Table } from "@/components/ui";
+import { Button, Chip, Field, Input, PageHeader, Select, Table } from "@/components/ui";
+import { StatusChip } from "@/components/ui/server";
 import { one, qs } from "@/components/drums/shared";
 import { PAGE_SIZE, facets, pageOf, searchOf, type SP } from "@/lib/table";
 import { Item } from "../drums/item";
 import { TrackerEdit } from "@/components/tracker/edit";
 import { REASONS, mayEditTracker, trackId, type TrackerField } from "@/lib/tracker";
+import { getT } from "@/lib/i18n";
 
 const TABS: { key: string; label: string; where: Prisma.MissingDrumTrackerWhereInput }[] = [
   { key: "open", label: "Open (Missing)", where: { status: "MISSING" } },
@@ -22,7 +24,8 @@ const TABS: { key: string; label: string; where: Prisma.MissingDrumTrackerWhereI
 export default async function TrackerPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await viewer();
   const sp = await searchParams;
-  const tab = TABS.find((t) => t.key === one(sp.tab)) ?? TABS[0];
+  const t = await getT();
+  const tab = TABS.find((x) => x.key === one(sp.tab)) ?? TABS[0];
   const line = one(sp.line);
   const from = one(sp.from);
   const to = one(sp.to);
@@ -58,16 +61,16 @@ export default async function TrackerPage({ searchParams }: { searchParams: Prom
   // Party and Item are the drum's. A drum has at most one tracker row, so counting drums counts rows.
   const head = await facets(
     sp,
-    { party: { header: "Party", on: "drum" }, coreItem: { header: "Item", on: "drum" } },
+    { party: { header: t("Party"), on: "drum" }, coreItem: { header: t("Item"), on: "drum" } },
     async (field, others) =>
       (await prisma.drum.groupBy({ by: [field], where: { tracker: { is: { AND: [base, tab.where, ...(others as Prisma.MissingDrumTrackerWhereInput[])] } } }, _count: { _all: true } })).map((g) => ({ value: g[field], count: g._count._all })),
   );
-  const whereOf = (t: Prisma.MissingDrumTrackerWhereInput): Prisma.MissingDrumTrackerWhereInput => ({ AND: [base, t, ...(head.where as Prisma.MissingDrumTrackerWhereInput[])] });
+  const whereOf = (w: Prisma.MissingDrumTrackerWhereInput): Prisma.MissingDrumTrackerWhereInput => ({ AND: [base, w, ...(head.where as Prisma.MissingDrumTrackerWhereInput[])] });
   const where = whereOf(tab.where);
 
   const [lines, counts, rows] = await Promise.all([
     prisma.line.findMany({ where: { inScope: true }, orderBy: { name: "asc" } }),
-    Promise.all(TABS.map((t) => prisma.missingDrumTracker.count({ where: whereOf(t.where) }))),
+    Promise.all(TABS.map((x) => prisma.missingDrumTracker.count({ where: whereOf(x.where) }))),
     prisma.missingDrumTracker.findMany({
       where,
       // Open rows: most overdue first.
@@ -82,25 +85,25 @@ export default async function TrackerPage({ searchParams }: { searchParams: Prom
 
   const manual = (row: (typeof rows)[number], field: TrackerField, label: string) => {
     const value = row[field] ?? "";
-    if (!mayEditTracker(user, field, row.closedAt != null)) return field === "reason" && row.reason ? REASONS[row.reason] : value || "–";
-    return <TrackerEdit id={row.id} field={field} value={value} label={`${label} for ${trackId(row.trackNo)}`} />;
+    if (!mayEditTracker(user, field, row.closedAt != null)) return field === "reason" && row.reason ? t(REASONS[row.reason]) : value || "–";
+    return <TrackerEdit id={row.id} field={field} value={value} label={t("{field} for {id}", { field: t(label), id: trackId(row.trackNo) })} />;
   };
 
   return (
     <>
-      <PageHeader title="Missing Drum Tracker" sub="Permanent record. Rows are closed, never deleted." />
+      <PageHeader title={t("Missing Drum Tracker")} sub={t("Permanent record. Rows are closed, never deleted.")} />
 
-      <nav aria-label="Status" className="mb-4 flex gap-1 overflow-x-auto">
-        {TABS.map((t, i) => (
+      <nav aria-label={t("Status")} className="mb-4 flex gap-1 overflow-x-auto">
+        {TABS.map((x, i) => (
           <Link
-            key={t.key}
-            href={`/tracker${qs({ ...filters, tab: t.key })}`}
-            aria-current={t === tab ? "page" : undefined}
+            key={x.key}
+            href={`/tracker${qs({ ...filters, tab: x.key })}`}
+            aria-current={x === tab ? "page" : undefined}
             className={`flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-blue-700 ${
-              t === tab ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-100"
+              x === tab ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-100"
             }`}
           >
-            {t.label} <span className="tabular-nums text-slate-600">{counts[i]}</span>
+            {t(x.label)} <span className="tabular-nums text-slate-600">{counts[i]}</span>
           </Link>
         ))}
       </nav>
@@ -108,57 +111,57 @@ export default async function TrackerPage({ searchParams }: { searchParams: Prom
       <form method="get" className="mb-4 grid grid-cols-2 items-end gap-3 md:grid-cols-6">
         <input type="hidden" name="tab" value={tab.key} />
         {q && <input type="hidden" name="q" value={q} />}
-        <Field id="f-line" label="Line">
+        <Field id="f-line" label={t("Line")}>
           <Select id="f-line" name="line" defaultValue={line ?? ""}>
-            <option value="">All lines</option>
+            <option value="">{t("All lines")}</option>
             {lines.map((l) => (
               <option key={l.id} value={l.code}>{l.name}</option>
             ))}
           </Select>
         </Field>
-        <Field id="f-reason" label="Reason">
+        <Field id="f-reason" label={t("Reason")}>
           <Select id="f-reason" name="reason" defaultValue={reason ?? ""}>
-            <option value="">Any</option>
+            <option value="">{t("Any")}</option>
             {Object.entries(REASONS).map(([k, text]) => (
-              <option key={k} value={k}>{text}</option>
+              <option key={k} value={k}>{t(text)}</option>
             ))}
           </Select>
         </Field>
-        <Field id="f-from" label="Unloaded from">
+        <Field id="f-from" label={t("Unloaded from")}>
           <Input id="f-from" name="from" type="date" defaultValue={filters.from} />
         </Field>
-        <Field id="f-to" label="Unloaded to">
+        <Field id="f-to" label={t("Unloaded to")}>
           <Input id="f-to" name="to" type="date" defaultValue={filters.to} />
         </Field>
-        <Field id="f-level" label="Escalation level">
+        <Field id="f-level" label={t("Escalation level")}>
           <Input id="f-level" name="level" type="number" min={0} inputMode="numeric" defaultValue={level} />
         </Field>
-        <Button type="submit" variant="secondary">Show</Button>
+        <Button type="submit" variant="secondary">{t("Show")}</Button>
       </form>
 
       <Table server={{ total, page, pageSize: PAGE_SIZE, q, filters: head.filters }}>
           <thead>
             <tr>
-              <th>Track ID</th>
-              <th>Grid / ERP ID</th>
-              <th>Line</th>
-              <th>Drum no</th>
-              <th>Party</th>
-              <th>Item</th>
-              <th>Prod order</th>
-              <th>Length</th>
-              <th>Unloaded at</th>
-              <th>Hours since unload</th>
-              <th>Status</th>
-              <th>Curing row</th>
-              <th>Curing start</th>
-              <th>Hours late</th>
-              <th>Level</th>
-              <th>Last alert</th>
-              <th>Closed on</th>
-              <th>Reason</th>
-              <th>Remarks</th>
-              <th>MD Remarks</th>
+              <th>{t("Track ID")}</th>
+              <th>{t("Grid / ERP ID")}</th>
+              <th>{t("Line")}</th>
+              <th>{t("Drum no")}</th>
+              <th>{t("Party")}</th>
+              <th>{t("Item")}</th>
+              <th>{t("Prod order")}</th>
+              <th>{t("Length")}</th>
+              <th>{t("Unloaded at")}</th>
+              <th>{t("Hours since unload")}</th>
+              <th>{t("Status")}</th>
+              <th>{t("Curing row")}</th>
+              <th>{t("Curing start")}</th>
+              <th>{t("Hours late")}</th>
+              <th>{t("Level")}</th>
+              <th>{t("Last alert")}</th>
+              <th>{t("Closed on")}</th>
+              <th>{t("Reason")}</th>
+              <th>{t("Remarks")}</th>
+              <th>{t("MD Remarks")}</th>
             </tr>
           </thead>
           <tbody>
@@ -178,10 +181,10 @@ export default async function TrackerPage({ searchParams }: { searchParams: Prom
                 <td className="whitespace-nowrap tabular-nums">{fmtM(r.drum.lengthM)}</td>
                 <td className="whitespace-nowrap">{r.drum.unloadedAt ? fmtDateTime(r.drum.unloadedAt) : fmtDateOnly(r.drum.unloadDate)}</td>
                 <td className="whitespace-nowrap tabular-nums">
-                  {!r.drum.unloadedAt ? <Chip>time unknown</Chip> : r.closedAt ? "–" : fmtDuration(hoursBetween(r.drum.unloadedAt, now))}
+                  {!r.drum.unloadedAt ? <Chip>{t("time unknown")}</Chip> : r.closedAt ? "–" : fmtDuration(hoursBetween(r.drum.unloadedAt, now))}
                 </td>
                 <td><StatusChip status={r.status} /></td>
-                <td className="whitespace-nowrap">{r.curingLog ? (r.curingLog.lotNo ?? `Cycle ${r.curingLog.cycleNo}`) : "–"}</td>
+                <td className="whitespace-nowrap">{r.curingLog ? (r.curingLog.lotNo ?? t("Cycle {n}", { n: r.curingLog.cycleNo })) : "–"}</td>
                 <td className="whitespace-nowrap">{fmtDateTime(r.curingStartAt)}</td>
                 <td className="whitespace-nowrap tabular-nums">{fmtDuration(r.hoursLate)}</td>
                 <td className="tabular-nums">{r.escalationLevel}</td>

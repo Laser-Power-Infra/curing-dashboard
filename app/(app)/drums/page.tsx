@@ -5,13 +5,16 @@ import type { Prisma } from "@/generated/prisma/client";
 import { DrumStatus } from "@/generated/prisma/enums";
 import { viewer } from "@/lib/auth";
 import { fmtDateOnly, fmtDateTime, fmtM, parseDateOnly } from "@/lib/format";
-import { Button, Chip, Field, PageHeader, STATUS, Select, StatusChip, Table } from "@/components/ui";
+import { Button, Chip, Field, PageHeader, STATUS, Select, Table } from "@/components/ui";
+import { StatusChip } from "@/components/ui/server";
+import { getLang, getT, pick } from "@/lib/i18n";
 import { one, sentSince } from "@/components/drums/shared";
 import { PAGE_SIZE, facets, many, pageOf, type SP } from "@/lib/table";
 import { Item } from "./item";
 
 export default async function DrumsPage({ searchParams }: { searchParams: Promise<SP> }) {
   await viewer();
+  const [t, lang] = await Promise.all([getT(), getLang()]);
   const sp = await searchParams;
   const q = one(sp.q);
   const line = one(sp.line);
@@ -46,10 +49,10 @@ export default async function DrumsPage({ searchParams }: { searchParams: Promis
   const head = await facets(
     sp,
     {
-      drumNo: { header: "Drum no" },
-      party: { header: "Party" },
-      coreItem: { header: "Item" },
-      status: { header: "Status", label: (v) => STATUS[v]?.label ?? v, values: Object.keys(DrumStatus) },
+      drumNo: { header: t("Drum no") },
+      party: { header: t("Party") },
+      coreItem: { header: t("Item") },
+      status: { header: t("Status"), label: (v) => (STATUS[v] ? pick(STATUS[v].label, lang) : v), values: Object.keys(DrumStatus) },
     },
     async (field, others) => (await prisma.drum.groupBy({ by: [field], where: { AND: [base, ...(others as Prisma.DrumWhereInput[])] }, _count: { _all: true } })).map((g) => ({ value: g[field], count: g._count._all })),
   );
@@ -68,21 +71,21 @@ export default async function DrumsPage({ searchParams }: { searchParams: Promis
   ]);
 
   const extra = [
-    sentFrom && (sent === "today" ? "sent today" : "sent this week"),
-    date && `unloaded ${fmtDateOnly(date)}`,
-    time === "unknown" && "unload time unknown",
+    sentFrom && t(sent === "today" ? "sent today" : "sent this week"),
+    date && t("unloaded {date}", { date: fmtDateOnly(date) }),
+    time === "unknown" && t("unload time unknown"),
   ].filter(Boolean);
 
   return (
     <>
-      <PageHeader title="Drums" sub={`${total} drum${total === 1 ? "" : "s"}${extra.length ? ` · ${extra.join(" · ")}` : ""}`} />
+      <PageHeader title={t("Drums")} sub={`${t(total === 1 ? "{n} drum" : "{n} drums", { n: total })}${extra.length ? ` · ${extra.join(" · ")}` : ""}`} />
 
       <form method="get" className="mb-4 grid grid-cols-1 items-end gap-3 sm:grid-cols-4">
         {q && <input type="hidden" name="q" value={q} />}
         {statuses.map((s) => <input key={s} type="hidden" name="status" value={s} />)}
-        <Field id="f-line" label="Line">
+        <Field id="f-line" label={t("Line")}>
           <Select id="f-line" name="line" defaultValue={line ?? ""}>
-            <option value="">All lines</option>
+            <option value="">{t("All lines")}</option>
             {lines.map((l) => (
               <option key={l.id} value={l.code}>{l.name}</option>
             ))}
@@ -91,21 +94,21 @@ export default async function DrumsPage({ searchParams }: { searchParams: Promis
         {sentFrom && <input type="hidden" name="sent" value={sent} />}
         {date && <input type="hidden" name="date" value={dateStr} />}
         {time === "unknown" && <input type="hidden" name="time" value="unknown" />}
-        <Button type="submit" variant="secondary">Show</Button>
+        <Button type="submit" variant="secondary">{t("Show")}</Button>
       </form>
 
       <Table server={{ total, page, pageSize: PAGE_SIZE, q: q ?? "", filters: head.filters }}>
           <thead>
             <tr>
-              <th>Grid / ERP ID</th>
-              <th>Line</th>
-              <th>Drum no</th>
-              <th>Party</th>
-              <th>Item</th>
-              <th>Length</th>
-              <th>Unloaded</th>
-              <th>Status</th>
-              <th>Latest lot no</th>
+              <th>{t("Grid / ERP ID")}</th>
+              <th>{t("Line")}</th>
+              <th>{t("Drum no")}</th>
+              <th>{t("Party")}</th>
+              <th>{t("Item")}</th>
+              <th>{t("Length")}</th>
+              <th>{t("Unloaded")}</th>
+              <th>{t("Status")}</th>
+              <th>{t("Latest lot no")}</th>
             </tr>
           </thead>
           <tbody>
@@ -122,7 +125,7 @@ export default async function DrumsPage({ searchParams }: { searchParams: Promis
                 <td><Item name={d.coreItem} code={d.product?.code} /></td>
                 <td className="whitespace-nowrap tabular-nums">{fmtM(d.lengthM)}</td>
                 <td className="whitespace-nowrap">
-                  {d.unloadedAt ? fmtDateTime(d.unloadedAt) : <>{fmtDateOnly(d.unloadDate)} <Chip>time unknown</Chip></>}
+                  {d.unloadedAt ? fmtDateTime(d.unloadedAt) : <>{fmtDateOnly(d.unloadDate)} <Chip>{t("time unknown")}</Chip></>}
                 </td>
                 <td><StatusChip status={d.status} /></td>
                 <td>{d.curingLogs[0]?.lotNo ?? "–"}</td>

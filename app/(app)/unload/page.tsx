@@ -2,11 +2,14 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { can, viewer } from "@/lib/auth";
 import { fmtDateOnly, fmtDateTime, fmtM, toIstInput } from "@/lib/format";
-import { Banner, Card, DrumInfo, EmptyState, PageHeader, StatusChip, Table } from "@/components/ui";
+import { Banner, Card, EmptyState, PageHeader, Table } from "@/components/ui";
+import { DrumInfo, StatusChip } from "@/components/ui/server";
 import { NewDrumForm, SetTimeForm } from "@/components/unload/forms";
+import { getT } from "@/lib/i18n";
 
 export default async function UnloadPage() {
   const user = await viewer();
+  const t = await getT();
   const mayEdit = can(user, "unloadEntry");
   const noTimeWhere = { unloadedAt: null, isCuringItem: true, line: { inScope: true } };
   const [lines, products, noTime, noTimeCount, recent] = await Promise.all([
@@ -19,33 +22,33 @@ export default async function UnloadPage() {
 
   return (
     <>
-      <PageHeader title="Unload entry" sub="Add a drum by hand, or fill in a missing unload time" />
-      {!mayEdit && <Banner>You can view this page. Only the curing and planning teams can add drums or set unload times.</Banner>}
+      <PageHeader title={t("Unload entry")} sub={t("Add a drum by hand, or fill in a missing unload time")} />
+      {!mayEdit && <Banner>{t("You can view this page. Only the curing and planning teams can add drums or set unload times.")}</Banner>}
 
       <div className="space-y-6">
         {mayEdit && (
-          <Card title="New drum">
+          <Card title={t("New drum")}>
             <NewDrumForm lines={lines} products={products.map((p) => p.name)} now={toIstInput(new Date())} />
           </Card>
         )}
 
         <section>
           <h2 className="mb-2 text-sm font-semibold text-slate-900">
-            Drums with no unload time{noTimeCount > noTime.length && ` – latest ${noTime.length} of ${noTimeCount}`}
+            {t("Drums with no unload time")}{noTimeCount > noTime.length && ` – ${t("latest {n} of {total}", { n: noTime.length, total: noTimeCount })}`}
           </h2>
           {noTime.length === 0 ? (
-            <EmptyState>Every drum has an unload time</EmptyState>
+            <EmptyState>{t("Every drum has an unload time")}</EmptyState>
           ) : (
             <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
               {noTime.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-3 p-3">
                   <div className="text-sm">
-                    <Link href={`/drums/${d.id}`} className="font-semibold text-blue-700 underline">Drum {d.drumNo}</Link>
-                    <span className="text-slate-600"> · {d.line.name} · {fmtDateOnly(d.unloadDate)} · Grid / ERP ID {d.gridEntryId}</span>
+                    <Link href={`/drums/${d.id}`} className="font-semibold text-blue-700 underline">{t("Drum")} {d.drumNo}</Link>
+                    <span className="text-slate-600"> · {d.line.name} · {fmtDateOnly(d.unloadDate)} · {t("Grid / ERP ID")} {d.gridEntryId}</span>
                     <div className="text-slate-600">{fmtM(d.lengthM)}</div>
                     <DrumInfo drum={d} />
                   </div>
-                  {mayEdit && <SetTimeForm drumId={d.id} label={`Unload time on ${fmtDateOnly(d.unloadDate)} for drum ${d.drumNo}`} />}
+                  {mayEdit && <SetTimeForm drumId={d.id} label={t("Unload time on {date} for drum {no}", { date: fmtDateOnly(d.unloadDate), no: d.drumNo })} />}
                 </li>
               ))}
             </ul>
@@ -53,13 +56,13 @@ export default async function UnloadPage() {
         </section>
 
         <section>
-          <h2 className="mb-2 text-sm font-semibold text-slate-900">Recent manual entries</h2>
+          <h2 className="mb-2 text-sm font-semibold text-slate-900">{t("Recent manual entries")}</h2>
           {recent.length === 0 ? (
-            <EmptyState>No drums entered by hand yet</EmptyState>
+            <EmptyState>{t("No drums entered by hand yet")}</EmptyState>
           ) : (
             <Table>
               <thead>
-                <tr><th>Grid / ERP ID</th><th>Drum no</th><th>Line</th><th>Unloaded</th><th>Party / Item</th><th>Length</th><th>Status</th><th>Entered by</th></tr>
+                <tr><th>{t("Grid / ERP ID")}</th><th>{t("Drum no")}</th><th>{t("Line")}</th><th>{t("Unloaded")}</th><th>{t("Party / Item")}</th><th>{t("Length")}</th><th>{t("Status")}</th><th>{t("Entered by")}</th></tr>
               </thead>
               <tbody>
                 {recent.map((d) => (
@@ -67,7 +70,7 @@ export default async function UnloadPage() {
                     <td><Link href={`/drums/${d.id}`} className="font-medium text-blue-700 underline">{d.gridEntryId}</Link></td>
                     <td>{d.drumNo}</td>
                     <td className="whitespace-nowrap">{d.line.name}</td>
-                    <td className="whitespace-nowrap">{d.unloadedAt ? fmtDateTime(d.unloadedAt) : `${fmtDateOnly(d.unloadDate)} · time unknown`}</td>
+                    <td className="whitespace-nowrap">{d.unloadedAt ? fmtDateTime(d.unloadedAt) : `${fmtDateOnly(d.unloadDate)} · ${t("time unknown")}`}</td>
                     <td><DrumInfo drum={d} /></td>
                     <td className="whitespace-nowrap">{fmtM(d.lengthM)}</td>
                     <td><StatusChip status={d.status} /></td>

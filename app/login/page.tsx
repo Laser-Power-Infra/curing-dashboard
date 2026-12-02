@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { googleEnabled, signIn } from "@/lib/auth";
 import { logIn, signUp } from "@/actions/auth";
+import { getT } from "@/lib/i18n";
 
 const ERRORS: Record<string, string> = {
   credentials: "Wrong email or password.",
@@ -12,42 +13,43 @@ const input = "mt-1 min-h-11 w-full rounded-md border border-slate-300 px-3 text
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { error } = await searchParams;
+  const t = await getT();
   return (
     <main className="flex min-h-full flex-1 items-center justify-center bg-slate-50 p-4">
       <div className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-6">
-        <h1 className="text-center text-xl font-semibold text-slate-900">Curing Dashboard</h1>
+        <h1 className="text-center text-xl font-semibold text-slate-900">{t("Curing Dashboard")}</h1>
         <p className="mt-1 text-center text-sm text-slate-600">Laser Power &amp; Infra · Kharagpur</p>
         {error && (
           <p role="alert" className="mt-4 text-sm font-medium text-red-700">
-            {ERRORS[String(error)] ?? "Couldn't sign you in. Please try again."}
+            {t(ERRORS[String(error)] ?? "Couldn't sign you in. Please try again.")}
           </p>
         )}
         <form className="mt-6 grid gap-3">
           <label className="text-sm font-medium text-slate-800">
-            Email
+            {t("Email")}
             <input name="email" type="email" required autoComplete="email" className={input} />
           </label>
           <label className="text-sm font-medium text-slate-800">
-            Password
+            {t("Password")}
             <input name="password" type="password" required minLength={8} maxLength={200} autoComplete="current-password" className={input} />
           </label>
           <button formAction={logIn} className="min-h-11 w-full rounded-md bg-blue-700 px-4 text-sm font-medium text-(--on-solid) hover:bg-blue-800">
-            Sign in
+            {t("Sign in")}
           </button>
           <button formAction={signUp} className="min-h-11 w-full rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-800 hover:bg-slate-100">
-            Create account
+            {t("Create account")}
           </button>
-          <p className="text-xs text-slate-600">New here? Enter your email, choose a password of 8 or more characters, then Create account. New accounts can read; an Admin gives you entry rights.</p>
+          <p className="text-xs text-slate-600">{t("New here? Enter your email, choose a password of 8 or more characters, then Create account. New accounts can read; an Admin gives you entry rights.")}</p>
         </form>
         {googleEnabled && (
           <form action={async () => { "use server"; await signIn("google", { redirectTo: "/" }); }}>
             <button className="mt-3 min-h-11 w-full rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-800 hover:bg-slate-100">
-              Sign in with Google
+              {t("Sign in with Google")}
             </button>
           </form>
         )}
         <p className="mt-4 text-center text-sm">
-          <Link href="/" className="text-blue-700 underline">Continue without signing in</Link>
+          <Link href="/" className="text-blue-700 underline">{t("Continue without signing in")}</Link>
         </p>
       </div>
     </main>

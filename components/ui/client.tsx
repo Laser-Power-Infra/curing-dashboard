@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import type { ComponentProps } from "react";
 import { btnClass } from "@/components/ui";
+import { useT } from "@/components/i18n";
 
 export function NavLinks({ items }: { items: { href: string; label: string; sub?: boolean }[] }) {
   const path = usePathname();
@@ -28,9 +29,10 @@ export function NavLinks({ items }: { items: { href: string; label: string; sub?
 /** Submit button for a <form action={serverAction}>: disables itself and shows "Saving…" while pending. */
 export function SubmitButton({ children, variant, ...p }: ComponentProps<"button"> & { variant?: "primary" | "secondary" | "danger" }) {
   const { pending } = useFormStatus();
+  const t = useT();
   return (
     <button type="submit" {...p} disabled={pending || p.disabled} className={`${btnClass(variant)} ${p.className ?? ""}`}>
-      {pending ? "Saving…" : children}
+      {pending ? t("Saving…") : children}
     </button>
   );
 }
@@ -52,20 +54,14 @@ export function FormMessage({ state }: { state: ActionState }) {
   );
 }
 
-/** Light / dark switch. The choice is kept on this device; the icon is swapped by CSS, so there is no state to hydrate. */
-export function ThemeToggle() {
+/** Light / dark switch. The click is handled by the script in app/layout.tsx (works before hydration); the icon is swapped by CSS. */
+export function ThemeToggle({ label = "Switch between light and dark" }: { label?: string }) {
   return (
     <button
       type="button"
-      aria-label="Switch between light and dark"
-      title="Light / dark"
-      onClick={() => {
-        const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-        document.documentElement.dataset.theme = next;
-        try {
-          localStorage.theme = next;
-        } catch {}
-      }}
+      aria-label={label}
+      title={label}
+      data-theme-toggle
       className="flex size-11 items-center justify-center rounded-md text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700"
     >
       <svg viewBox="0 0 24 24" className="size-5 dark:hidden" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>

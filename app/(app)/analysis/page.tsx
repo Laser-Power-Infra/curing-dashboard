@@ -5,10 +5,11 @@ import { prisma } from "@/lib/prisma";
 import { getSettings } from "@/lib/settings";
 import { drumScope } from "@/lib/scope";
 import { fmtDateOnly, fmtPct, hoursBetween, istDay, sizeTag } from "@/lib/format";
-import { isCheckEntry, possibleReasons } from "@/lib/concerns";
+import { isCheckEntry, reasonChecks } from "@/lib/concerns";
 import { Card, Chip, EmptyState, PageHeader } from "@/components/ui";
 import { ReasonPills } from "@/components/concerns";
 import { one, type SP } from "@/components/drums/shared";
+import { getT, say } from "@/lib/i18n";
 import { CONCERN_INCLUDE, drumConcerns, mediumOf, readingWindow, tankName, tankReadings, type ConcernDrum } from "@/services/concern-data";
 
 const DAY = 86_400_000;
@@ -37,8 +38,9 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
   const now = new Date();
   const since = new Date(now.getTime() - days * DAY);
   const weeksFrom = new Date(istDay(now).getTime() - (WEEKS * 7 - 1) * DAY);
-  const [settings, drums] = await Promise.all([
+  const [settings, t, drums] = await Promise.all([
     getSettings(),
+    getT(),
     // Drums whose first curing cycle was tested in the window (or in the weekly-trend weeks).
     prisma.drum.findMany({
       where: { ...drumScope(), curingLogs: { some: { cycleNo: 1, hotSetTests: { some: { testedAt: { gte: since < weeksFrom ? since : weeksFrom } } } } } },
@@ -51,27 +53,27 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
   // One row per tested cycle: the checks as they stood for that cycle.
   const cycles = drums.flatMap((d) =>
     d.curingLogs.flatMap((l) => {
-      const t = l.hotSetTests.at(-1);
-      if (!t) return [];
-      const upto: ConcernDrum = { ...d, status: t.result === "FAIL" ? "FAILED" : "PASSED", curingLogs: d.curingLogs.filter((x) => x.cycleNo <= l.cycleNo) };
-      const checks = drumConcerns(upto, readings, t.testedAt, settings);
+      const test = l.hotSetTests.at(-1);
+      if (!test) return [];
+      const upto: ConcernDrum = { ...d, status: test.result === "FAIL" ? "FAILED" : "PASSED", curingLogs: d.curingLogs.filter((x) => x.cycleNo <= l.cycleNo) };
+      const checks = drumConcerns(upto, readings, test.testedAt, settings);
       const loadH = d.unloadedAt && d.curingLogs[0] ? hoursBetween(d.unloadedAt, d.curingLogs[0].curingStartAt) : null;
       return [
         {
           d,
           l,
-          t,
+          t: test,
           checks,
           doubtful: isCheckEntry(checks),
-          failed: t.result === "FAIL",
+          failed: test.result === "FAIL",
           groups: {
             Compound: l.xlpeCompound ?? "",
             Product: sizeTag(d.coreItem) || d.coreItem,
             Tank: tankName(l) ?? "",
             "Steam vs water": mediumOf(l) ?? "",
-            Loading: loadH == null ? "" : loadH > settings.curingStartLimitHours ? `Loaded after ${settings.curingStartLimitHours} h` : `Loaded within ${settings.curingStartLimitHours} h`,
-            Recipe: !l.recipe ? "No recipe" : l.recipe.status === "APPROVED" && l.recipe.inUse ? "Approved recipe" : "Trial recipe",
-            Test: l.cycleNo === 1 ? "First test" : "Retest",
+            Loading: loadH == null ? "" : loadH > settings.curingStartLimitHours ? t("Loaded after {h} h", { h: settings.curingStartLimitHours }) : t("Loaded within {h} h", { h: settings.curingStartLimitHours }),
+            Recipe: !l.recipe ? t("No recipe") : l.recipe.status === "APPROVED" && l.recipe.inUse ? t("Approved recipe") : t("Trial recipe"),
+            Test: l.cycleNo === 1 ? t("First test") : t("Retest"),
             "Material age / batch": l.materialBatch ?? "",
           },
         },
@@ -103,45 +105,45 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Failure analysis" sub="Possible reasons for each failed drum, and fail % by group.">
-        <nav aria-label="Period" className="flex gap-1">
+      <PageHeader title={t("Failure analysis")} sub={t("Possible reasons for each failed drum, and fail % by group.")}>
+        <nav aria-label={t("Period")} className="flex gap-1">
           {PERIODS.map((p) => (
             <Link key={p} href={`/analysis?days=${p}`} aria-current={p === days ? "page" : undefined} className={`flex min-h-11 items-center rounded-md border px-3 text-sm font-medium ${p === days ? "border-blue-700 bg-blue-700 text-(--on-solid)" : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50"}`}>
-              {p} days
+              {t("{n} days", { n: p })}
             </Link>
           ))}
         </nav>
       </PageHeader>
 
       <p role="note" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-        These are <strong>possible</strong> reasons, not proof: {firstFails} of {first.length} first tests failed in the last {days} days. Patterns firm up as data grows. Rows marked “Check entry” are kept out of the percentages until Suvajit confirms the result.
+        {((p) => <>{p[0]}<strong>{p[1]}</strong>{p[2]}</>)(t("These are *possible* reasons, not proof: {fails} of {n} first tests failed in the last {days} days. Patterns firm up as data grows. Rows marked “Check entry” are kept out of the percentages until Suvajit confirms the result.", { fails: firstFails, n: first.length, days }).split("*"))}
       </p>
 
-      <Card title={`Failed drums – possible reasons (last ${days} days)`}>
+      <Card title={t("Failed drums – possible reasons (last {days} days)", { days })}>
         {failedList.length === 0 ? (
-          <EmptyState>No failed or doubtful test in the last {days} days.</EmptyState>
+          <EmptyState>{t("No failed or doubtful test in the last {days} days.", { days })}</EmptyState>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs text-slate-600">
-                <tr><th className="px-2 py-2">Lot / Drum</th><th className="px-2 py-2">Tested</th><th className="px-2 py-2">Product</th><th className="px-2 py-2">Possible reasons</th></tr>
+                <tr><th className="px-2 py-2">{t("Lot / Drum")}</th><th className="px-2 py-2">{t("Tested")}</th><th className="px-2 py-2">{t("Product")}</th><th className="px-2 py-2">{t("Possible reasons")}</th></tr>
               </thead>
               <tbody>
                 {failedList.map((c) => {
-                  const reasons = possibleReasons(c.checks);
+                  const reasons = reasonChecks(c.checks).map((x) => say(t, x.reasonMsg, x.reason!));
                   return (
                     <tr key={c.t.id} className="border-t border-slate-100 align-top">
                       <td className="px-2 py-2 whitespace-nowrap">
                         <Link href={`/drums/${c.d.id}`} className="font-medium text-blue-700 underline">{[c.l.lotNo, c.d.drumNo].filter(Boolean).join(" / ")}</Link>
-                        {c.l.cycleNo > 1 && <span className="block text-xs text-slate-600">retest, cycle {c.l.cycleNo}</span>}
+                        {c.l.cycleNo > 1 && <span className="block text-xs text-slate-600">{t("retest, cycle {n}", { n: c.l.cycleNo })}</span>}
                       </td>
-                      <td className="px-2 py-2 whitespace-nowrap">{fmtDateOnly(istDay(c.t.testedAt))} · {c.failed ? <Chip tone="red">Fail</Chip> : <Chip tone="green">Pass</Chip>}</td>
+                      <td className="px-2 py-2 whitespace-nowrap">{fmtDateOnly(istDay(c.t.testedAt))} · {c.failed ? <Chip tone="red">{t("Fail")}</Chip> : <Chip tone="green">{t("Pass")}</Chip>}</td>
                       <td className="px-2 py-2 whitespace-nowrap">{sizeTag(c.d.coreItem) || c.d.coreItem}</td>
                       <td className="px-2 py-2">
                         {reasons.length ? (
                           <ReasonPills list={c.checks} />
                         ) : (
-                          <span className="text-slate-600"><span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs">No concern found</span> – check material age / batch</span>
+                          <span className="text-slate-600"><span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs">{t("No concern found")}</span> {t("– check material age / batch")}</span>
                         )}
                       </td>
                     </tr>
@@ -154,14 +156,14 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-[3fr_2fr]">
-        <Card title="Fail % by group">
+        <Card title={t("Fail % by group")}>
           {sections.length === 0 ? (
-            <EmptyState>No tests in this period.</EmptyState>
+            <EmptyState>{t("No tests in this period.")}</EmptyState>
           ) : (
             <div className="space-y-4">
               {sections.map((s) => (
-                <section key={s.g} aria-label={s.g}>
-                  <h3 className="mb-1 text-xs font-semibold text-slate-600">{s.g === "Test" ? "First test vs retest" : s.g}</h3>
+                <section key={s.g} aria-label={t(s.g)}>
+                  <h3 className="mb-1 text-xs font-semibold text-slate-600">{t(s.g === "Test" ? "First test vs retest" : s.g)}</h3>
                   <ul className="space-y-1">
                     {s.rows.map((r) => (
                       <li key={r.label} className="grid grid-cols-[minmax(8rem,12rem)_1fr] items-center gap-2 text-[13px]">
@@ -169,20 +171,20 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
                         <span className="flex items-center gap-2">
                           <span className={`h-3.5 rounded-sm ${top > 0 && r.pct === top ? "bg-st-red" : "bg-st-blue"}`} style={{ width: `${top ? Math.max(1, (r.pct / top) * 70) : 1}%` }} />
                           <span className="tabular-nums text-slate-900">{fmtPct(r.pct)}</span>
-                          <span className="text-xs text-slate-600">of {r.n} drums</span>
+                          <span className="text-xs text-slate-600">{t("of {n} drums", { n: r.n })}</span>
                         </span>
                       </li>
                     ))}
                   </ul>
                 </section>
               ))}
-              <p className="text-xs text-slate-600">The group with the highest fail % is red; the others are blue. Fail % = failed first tests ÷ first tests in that group (retest row: all tests of that kind).</p>
+              <p className="text-xs text-slate-600">{t("The group with the highest fail % is red; the others are blue. Fail % = failed first tests ÷ first tests in that group (retest row: all tests of that kind).")}</p>
             </div>
           )}
         </Card>
 
-        <Card title="Weekly first-test pass rate">
-          <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Weekly first-test pass rate: ${weeks.map((w) => `${w.label} ${w.pct == null ? "no tests" : fmtPct(w.pct)}`).join(", ")}`}>
+        <Card title={t("Weekly first-test pass rate")}>
+          <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t("Weekly first-test pass rate: {weeks}", { weeks: weeks.map((w) => `${w.label} ${w.pct == null ? t("no tests") : fmtPct(w.pct)}`).join(", ") })}>
             {[0, 50, 100].map((p) => (
               <g key={p}>
                 <line x1={padL} x2={W - padR} y1={wy(p)} y2={wy(p)} className="stroke-slate-200" />
@@ -201,12 +203,12 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
             ))}
           </svg>
           <p className="text-xs text-slate-600">
-            W1 starts {fmtDateOnly(weeks[0].from)}, W{WEEKS} is the current week. First tests per week: {weeks.map((w) => w.n).join(" · ")}.
+            {t("W1 starts {from}, W{last} is the current week. First tests per week: {counts}.", { from: fmtDateOnly(weeks[0].from), last: WEEKS, counts: weeks.map((w) => w.n).join(" · ") })}
           </p>
         </Card>
       </div>
 
-      {!first.some((c) => c.groups["Material age / batch"]) && <p className="text-xs text-slate-600">Material age / batch is now asked in the curing entry; it appears above once drums with it are tested.</p>}
+      {!first.some((c) => c.groups["Material age / batch"]) && <p className="text-xs text-slate-600">{t("Material age / batch is now asked in the curing entry; it appears above once drums with it are tested.")}</p>}
     </div>
   );
 }

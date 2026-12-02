@@ -5,14 +5,16 @@ import { can, viewer } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
 import { logScope } from "@/lib/scope";
 import { fmtDate, fmtDateTime, fmtDuration, fmtKm, fmtM, hoursBetween } from "@/lib/format";
-import { Card, Chip, DrumInfo, EmptyState, LinkButton, PageHeader, StatusChip, Table, type Tone } from "@/components/ui";
+import { Card, Chip, EmptyState, LinkButton, PageHeader, Table, type Tone } from "@/components/ui";
+import { DrumInfo, StatusChip } from "@/components/ui/server";
 import { ActionForm } from "@/components/action-form";
 import { cancelRequisition, markDispatched, raiseRequisition } from "@/actions/transfers";
+import { getT } from "@/lib/i18n";
 
 const HOLD_REASON = "Failed hot set – must be re-cured and pass before it can be sent";
 
 export default async function TransfersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [user, settings, sp] = await Promise.all([viewer(), getSettings(), searchParams]);
+  const [user, settings, sp, t] = await Promise.all([viewer(), getSettings(), searchParams, getT()]);
   const mayTransfer = can(user, "transfer");
   const now = new Date();
   // Same drums as the Overview: in-scope curing items (lib/scope.ts), latest curing cycle only.
@@ -61,7 +63,7 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
         <td>
           <label className="flex min-h-11 min-w-11 items-center justify-center">
             <input type="checkbox" name="ids" value={r.id} className="size-5" />
-            <span className="sr-only">Select drum {r.coreDrumNo}</span>
+            <span className="sr-only">{t("Select drum {no}", { no: r.coreDrumNo })}</span>
           </label>
         </td>
       )}
@@ -77,7 +79,7 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
   const readyTable = (
     <Table>
       <thead>
-        <tr>{mayTransfer && <th>Send</th>}<th>Lot no</th><th>Drum no</th><th>Party / Item</th><th>Line</th><th className="text-right">Length</th><th>Passed at</th><th>Waiting since pass</th></tr>
+        <tr>{mayTransfer && <th>{t("Send")}</th>}<th>{t("Lot no")}</th><th>{t("Drum no")}</th><th>{t("Party / Item")}</th><th>{t("Line")}</th><th className="text-right">{t("Length")}</th><th>{t("Passed at")}</th><th>{t("Waiting since pass")}</th></tr>
       </thead>
       <tbody>{readyRows}</tbody>
     </Table>
@@ -85,12 +87,12 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader title="Ready to send" sub="Drums that passed the hot set test and are waiting to go from Kharagpur to Polypark. Oldest first." />
+      <PageHeader title={t("Ready to send")} sub={t("Drums that passed the hot set test and are waiting to go from Kharagpur to Polypark. Oldest first.")} />
 
       <Card className="mb-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Link href="/transfers" className="flex min-h-11 items-center gap-2 font-semibold text-slate-900 underline">
-            {ready.length} drum{ready.length === 1 ? "" : "s"} · {fmtKm(ready.reduce((s, r) => s + len(r), 0))}
+            {t(ready.length === 1 ? "{n} drum" : "{n} drums", { n: ready.length })} · {fmtKm(ready.reduce((s, r) => s + len(r), 0))}
           </Link>
           {[...buckets, null].map((_, i) => (
             <Link key={i} href={`/transfers?age=${i}`} aria-current={ageFilter === i ? "true" : undefined} className={`flex min-h-11 items-center gap-1 rounded-md px-2 ${ageFilter === i ? "bg-slate-100" : ""}`}>
@@ -102,62 +104,62 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
       </Card>
 
       {!shown.length ? (
-        <EmptyState>{ready.length ? "No drums in this age group." : "No passed drums are waiting to be sent right now."}</EmptyState>
+        <EmptyState>{t(ready.length ? "No drums in this age group." : "No passed drums are waiting to be sent right now.")}</EmptyState>
       ) : mayTransfer ? (
-        <ActionForm reset action={raiseRequisition} submit="Raise requisition" confirm="Raise a transfer requisition for the ticked drums?">
+        <ActionForm reset action={raiseRequisition} submit={t("Raise requisition")} confirm={t("Raise a transfer requisition for the ticked drums?")}>
           {readyTable}
         </ActionForm>
       ) : (
         readyTable
       )}
 
-      <h2 className="mt-8 mb-2 text-base font-semibold text-slate-900">On hold – cannot be sent</h2>
+      <h2 className="mt-8 mb-2 text-base font-semibold text-slate-900">{t("On hold – cannot be sent")}</h2>
       {!onHold.length ? (
-        <EmptyState>No failed drums on hold.</EmptyState>
+        <EmptyState>{t("No failed drums on hold.")}</EmptyState>
       ) : (
         <Table>
           <thead>
-            <tr><th>Lot no</th><th>Drum no</th><th>Party / Item</th><th>Line</th><th className="text-right">Length</th><th>Status</th><th>Why it cannot be sent</th></tr>
+            <tr><th>{t("Lot no")}</th><th>{t("Drum no")}</th><th>{t("Party / Item")}</th><th>{t("Line")}</th><th className="text-right">{t("Length")}</th><th>{t("Status")}</th><th>{t("Why it cannot be sent")}</th></tr>
           </thead>
           <tbody>
             {onHold.map((r) => (
-              <tr key={r.id} title={HOLD_REASON}>
+              <tr key={r.id} title={t(HOLD_REASON)}>
                 <td>{r.lotNo ?? "–"}</td>
                 <td className="font-medium">{r.drumId ? <Link href={`/drums/${r.drumId}`} className="underline">{r.coreDrumNo}</Link> : r.coreDrumNo}</td>
                 <td><DrumInfo drum={r.drum ?? null} /></td>
                 <td>{r.drum?.line.name ?? "–"}</td>
                 <td className="text-right tabular-nums">{fmtM(len(r))}</td>
                 <td><StatusChip status="FAILED" /></td>
-                <td className="min-w-56 text-slate-700">{HOLD_REASON}</td>
+                <td className="min-w-56 text-slate-700">{t(HOLD_REASON)}</td>
               </tr>
             ))}
           </tbody>
         </Table>
       )}
 
-      <h2 className="mt-8 mb-2 text-base font-semibold text-slate-900">Open requisitions</h2>
+      <h2 className="mt-8 mb-2 text-base font-semibold text-slate-900">{t("Open requisitions")}</h2>
       {!open.length ? (
-        <EmptyState>No open requisitions.</EmptyState>
+        <EmptyState>{t("No open requisitions.")}</EmptyState>
       ) : (
         <div className="grid gap-4">
           {open.map((q) => (
             <Card key={q.id} title={<>{q.reqNo} <StatusChip status={q.status} /></>}>
               <p className="mb-2 text-sm text-slate-600">
-                Raised {fmtDateTime(q.raisedAt)} by {q.raisedBy ?? "–"} · {q.curingLogs.length} drum{q.curingLogs.length === 1 ? "" : "s"} · {fmtKm(q.totalLengthM)}
+                {t("Raised {at} by {by}", { at: fmtDateTime(q.raisedAt), by: q.raisedBy ?? "–" })} · {t(q.curingLogs.length === 1 ? "{n} drum" : "{n} drums", { n: q.curingLogs.length })} · {fmtKm(q.totalLengthM)}
               </p>
               <ul className="mb-3 text-sm text-slate-800">
                 {q.curingLogs.map((l) => (
-                  <li key={l.id}>Lot {l.lotNo ?? "–"} · Drum {l.coreDrumNo} · {fmtM(len(l))}</li>
+                  <li key={l.id}>{t("Lot")} {l.lotNo ?? "–"} · {t("Drum")} {l.coreDrumNo} · {fmtM(len(l))}</li>
                 ))}
               </ul>
               <div className="flex flex-wrap items-start gap-3">
-                <LinkButton href={`/transfers/${q.id}`} variant="secondary">Print / share</LinkButton>
+                <LinkButton href={`/transfers/${q.id}`} variant="secondary">{t("Print / share")}</LinkButton>
                 {mayTransfer && (
                   <>
-                    <ActionForm action={markDispatched} submit="Mark dispatched" className="[&>div]:mt-0" confirm={`Mark ${q.reqNo} as dispatched? All ${q.curingLogs.length} drums on it will be marked Sent. This cannot be undone.`}>
+                    <ActionForm action={markDispatched} submit={t("Mark dispatched")} className="[&>div]:mt-0" confirm={t("Mark {req} as dispatched? All {n} drums on it will be marked Sent. This cannot be undone.", { req: q.reqNo, n: q.curingLogs.length })}>
                       <input type="hidden" name="id" value={q.id} />
                     </ActionForm>
-                    <ActionForm action={cancelRequisition} submit="Cancel requisition" variant="secondary" className="[&>div]:mt-0" confirm={`Cancel ${q.reqNo}? Its drums go back to the ready list.`}>
+                    <ActionForm action={cancelRequisition} submit={t("Cancel requisition")} variant="secondary" className="[&>div]:mt-0" confirm={t("Cancel {req}? Its drums go back to the ready list.", { req: q.reqNo })}>
                       <input type="hidden" name="id" value={q.id} />
                     </ActionForm>
                   </>
@@ -168,13 +170,13 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
         </div>
       )}
 
-      <h2 className="mt-8 mb-2 text-base font-semibold text-slate-900">Recently dispatched</h2>
+      <h2 className="mt-8 mb-2 text-base font-semibold text-slate-900">{t("Recently dispatched")}</h2>
       {!sent.length ? (
-        <EmptyState>Nothing dispatched yet.</EmptyState>
+        <EmptyState>{t("Nothing dispatched yet.")}</EmptyState>
       ) : (
         <Table>
           <thead>
-            <tr><th>Sent on</th><th>Lot no</th><th>Drum no</th><th>Party / Item</th><th>Line</th><th className="text-right">Length</th><th>Requisition</th></tr>
+            <tr><th>{t("Sent on")}</th><th>{t("Lot no")}</th><th>{t("Drum no")}</th><th>{t("Party / Item")}</th><th>{t("Line")}</th><th className="text-right">{t("Length")}</th><th>{t("Requisition")}</th></tr>
           </thead>
           <tbody>
             {sent.map((r) => (

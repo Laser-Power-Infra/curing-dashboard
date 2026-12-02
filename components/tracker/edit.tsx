@@ -5,11 +5,13 @@ import { inputClass } from "@/components/ui";
 import { FormMessage, type ActionState } from "@/components/ui/client";
 import { saveTrackerField } from "@/actions/tracker";
 import { REASONS, type TrackerField } from "@/lib/tracker-reasons";
+import { useT } from "@/components/i18n";
 
 export function TrackerEdit({ id, field, value, label }: { id: string; field: TrackerField; value: string; label: string }) {
   const [saved, setSaved] = useState(value);
   const [state, setState] = useState<ActionState>(null);
   const [pending, start] = useTransition();
+  const t = useT();
 
   const save = (raw: string) => {
     const v = raw.trim();
@@ -19,7 +21,7 @@ export function TrackerEdit({ id, field, value, label }: { id: string; field: Tr
       try {
         res = await saveTrackerField(id, field, v);
       } catch {
-        res = { ok: false, message: "Not saved. Check the connection and try again." };
+        res = { ok: false, message: t("Not saved. Check the connection and try again.") };
       }
       if (res?.ok) setSaved(v);
       setState(res);
@@ -32,13 +34,13 @@ export function TrackerEdit({ id, field, value, label }: { id: string; field: Tr
         <select aria-label={label} defaultValue={value} onChange={(e) => save(e.target.value)} className={inputClass}>
           <option value="">–</option>
           {Object.entries(REASONS).map(([k, text]) => (
-            <option key={k} value={k}>{text}</option>
+            <option key={k} value={k}>{t(text)}</option>
           ))}
         </select>
       ) : (
         <input aria-label={label} defaultValue={value} maxLength={500} onBlur={(e) => save(e.target.value)} className={inputClass} />
       )}
-      {pending ? <p className="text-sm text-slate-600">Saving…</p> : <FormMessage state={state} />}
+      {pending ? <p className="text-sm text-slate-600">{t("Saving…")}</p> : <FormMessage state={state} />}
     </div>
   );
 }
