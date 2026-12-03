@@ -18,6 +18,7 @@ const common: Record<string, string> = {
   Operations: "रोज़ का काम",
   "Office & Admin": "ऑफ़िस और Admin",
   Menu: "Menu",
+  "Shrink or widen the menu": "Menu छोटा या बड़ा करें",
   Tower: "Tower",
   Analysis: "विश्लेषण",
   Tests: "Test",

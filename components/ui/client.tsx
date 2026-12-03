@@ -19,6 +19,7 @@ export function NavLinks({ items, tabs }: { items: { href: string; label: string
         key={i.href}
         href={i.href}
         aria-current={active ? "page" : undefined}
+        title={i.label}
         // In the phone menu (a <details>): close it once a page is chosen.
         onClick={(e) => e.currentTarget.closest("details")?.removeAttribute("open")}
         className={

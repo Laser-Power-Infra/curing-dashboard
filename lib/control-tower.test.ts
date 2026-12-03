@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { drumRules, tempSteps, tileStats, trend, type TowerCycle } from "./control-tower";
+import { drumRules, recoveryStats, tempSteps, tileStats, trend, type TowerCycle } from "./control-tower";
 
 const T = (s: string) => new Date(`${s}+05:30`); // IST wall clock
 const cyc = (o: Partial<TowerCycle>): TowerCycle => ({
@@ -41,9 +41,9 @@ describe("drumRules", () => {
       ],
     };
     const rs = drumRules(d, low, now2);
-    expect(rs.map((x) => x.level)).toEqual(["amber", "amber", "red", "amber", "green", "amber", "amber", "red", "red"]);
+    expect(rs.map((x) => x.level)).toEqual(["amber", "amber", "red", "amber", "green", "amber", "amber", "amber", "red"]); // rule 8: retested after 48 h (amber) and passed
     expect(rs[5].text).toBe("1 day early");
-    expect(rs[7].text).toMatch(/Re-cure after 48 h/);
+    expect(rs[7].text).toMatch(/^Re-cured after 48 h.* · passed$/);
   });
 
   test("15 minutes short of the recipe is still green; sent before any pass is red; unknown unload is grey", () => {
@@ -52,6 +52,34 @@ describe("drumRules", () => {
     expect(rs[0].level).toBe("grey");
     expect(rs[3].level).toBe("green");
     expect(rs[6].level).toBe("red");
+    expect(rs[7]).toMatchObject({ level: "red", text: "Sent without recovery" });
+  });
+
+  test("rule 8, fail drum recovery: the MD's example of 19–30 Nov", () => {
+    const fail = { at: T("2026-11-24T12:00"), pass: false };
+    const rule8 = (cycles: TowerCycle[]) => drumRules({ unloadedAt: null, cycles }, good, now)[7];
+    // five drums failed and went to Poly Park as they were; 908 was retested the next morning and passed
+    const sent = Array.from({ length: 5 }, () => rule8([cyc({ tests: [fail], sentAt: T("2026-11-26T00:00") })]));
+    const d908 = rule8([cyc({ tests: [fail, { at: T("2026-11-25T10:00"), pass: true }] })]);
+    expect(sent.every((x) => x.level === "red" && x.text === "Sent without recovery")).toBe(true);
+    expect(d908.level).toBe("green");
+    expect(recoveryStats([...sent, d908].map((x) => x.recovery!))).toMatchObject({ failed: 6, recured: 1, passed: 1, sentWithout: 5, recure: { green: 1, amber: 0, red: 5 }, pass: { green: 1, red: 0, grey: 0 } });
+
+    // 908 as the sheet import stores it: one row, the passing retest; the fail itself is not on record
+    const only = rule8([cyc({ tests: [{ at: T("2026-11-25T12:00"), pass: true, retest: true }], sentAt: T("2026-11-24T00:00") })]);
+    expect(only).toMatchObject({ level: "green", recovery: { failAt: null, recure: "grey", pass: "green", sentWithout: false } });
+    expect(recoveryStats([...sent, only].map((x) => x.recovery!))).toMatchObject({ failed: 6, recured: 1, passed: 1, sentWithout: 5 });
+
+    // re-cured (a new curing row) two days later, result not entered yet: amber, part 2 grey
+    const waiting = rule8([cyc({ tests: [fail] }), cyc({ start: T("2026-11-26T14:00"), end: null })]);
+    expect(waiting).toMatchObject({ level: "amber", recovery: { recure: "amber", pass: "grey", retest: null } });
+    // re-cured in time but failed again: red
+    const again = rule8([cyc({ tests: [fail] }), cyc({ start: T("2026-11-24T20:00"), tests: [{ at: T("2026-11-27T12:00"), pass: false }] })]);
+    expect(again).toMatchObject({ level: "red", recovery: { recure: "green", pass: "red", sentWithout: false } });
+    // not re-cured: red once 24 h have passed, grey before that; a drum whose first test passed is not counted
+    expect(rule8([cyc({ tests: [fail] })]).level).toBe("red");
+    expect(rule8([cyc({ tests: [{ at: T("2026-11-30T10:00"), pass: false }] })]).level).toBe("grey");
+    expect(rule8([cyc({ tests: [{ at: T("2026-11-24T12:00"), pass: true }] })]).recovery).toBeUndefined();
   });
 
   test("a drum still in the tank: rule 4 waits, no tank log makes 2 and 3 grey", () => {

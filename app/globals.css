@@ -77,8 +77,8 @@
 
 /* ---------------------------------------------------------------------------------------------
    New look (2-Dec design reference): green primary, green-grey surfaces, Outfit headings, Geist text.
-   It is a skin: the palette is swapped on the shell and on every page except the Curing Control
-   Tower (its layout marks itself data-classic), so that page keeps the MD's approved design. */
+   It is a skin: the palette is swapped on the shell and on every page. The Curing Control Tower
+   (its layout marks itself data-classic) takes the colours only: its fonts and corners stay as the MD approved. */
 :is(.skin, #main:not(:has(> [data-classic]))) {
   font-family: var(--font-geist), var(--font-hindi), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
@@ -90,7 +90,7 @@
     letter-spacing: -0.01em;
   }
 }
-:root:not([data-theme="dark"]) :is(.skin, #main:not(:has(> [data-classic]))) {
+:root:not([data-theme="dark"]) :is(.skin, #main) {
   --color-slate-50: #f8faf8;
   --color-slate-100: #f2f4f2;
   --color-slate-200: #dce2db;
@@ -129,6 +129,7 @@
   --color-amber-100: #ffdbca;
   --color-amber-200: #f5c4a6;
   --color-amber-500: #c96a1a;
+  --color-amber-600: #b4570a;
   --color-amber-900: #532200;
   --color-amber-950: #3a1800;
   --color-st-red: #ba1a1a;
@@ -150,6 +151,36 @@
   --color-sky-800: #9cc4ff;
 }
 
+/* Side menu shrunk to icons (the button in the header; the choice is kept in localStorage). The labels stay for screen readers. */
+#side {
+  transition: width 0.15s ease-out;
+}
+[data-nav="mini"] #side {
+  width: 4rem;
+  padding-inline: 0.5rem;
+  & span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  & a {
+    justify-content: center;
+    padding-inline: 0;
+  }
+  & > div + div {
+    border-top: 1px solid var(--color-slate-200);
+    padding-top: 0.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #side {
+    transition: none;
+  }
+}
+
 body {
   background: var(--color-slate-50);
   color: var(--color-slate-900);
@@ -159,6 +190,10 @@ body {
 
 /* The window itself never scrolls: #main does. A list table that is a direct child of #main
    takes the height that is left and scrolls its own rows; everything else keeps its height. */
+/* #main still scrolls (wheel, touch, keys) but draws no bar of its own: beside a table's own bar it showed as two bars. */
+#main {
+  scrollbar-width: none;
+}
 #main > *,
 #main > [data-classic] > * {
   flex-shrink: 0;

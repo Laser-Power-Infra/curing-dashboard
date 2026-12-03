@@ -12,19 +12,23 @@ export type Recipient = { id: string; name: string; whatsapp: string | null };
 export type Message = { trigger: AlertTrigger; level?: number | null; person: Recipient; text: string; objectRefs?: string[]; replyLink?: boolean };
 
 const QUEUE = "notifications";
+/** How the sender service delivers it: a text message, or a voice note read out from the same text. */
+export type WhatsAppType = "whatsapp_text" | "whatsapp_voice";
+// shortcut: the voice recipient is found by name (Person.name is unique); make it a tick box on the person if more people want voice.
+export const whatsAppType = (personName: string): WhatsAppType => (/^rakhi(?![a-z])/i.test(personName.trim()) ? "whatsapp_voice" : "whatsapp_text");
 
 /**
  * Put one message on the company's notification queue; a separate service sends the WhatsApp.
  * `to` is digits with country code. Returns the message id. Throws if the broker did not accept it.
  */
 // shortcut: one connection per message, fine for a handful of alerts per run; share a connection if runs send hundreds.
-export async function queueWhatsApp(to: string, text: string): Promise<string> {
+export async function queueWhatsApp(to: string, text: string, type: WhatsAppType = "whatsapp_text"): Promise<string> {
   const id = randomUUID();
   const conn = await amqp.connect(process.env.RABBITMQ_URL!, { timeout: 8000 });
   try {
     const ch = await conn.createConfirmChannel();
     await ch.checkQueue(QUEUE); // the queue belongs to the sender service: fail if it is missing, never create it
-    ch.sendToQueue(QUEUE, Buffer.from(JSON.stringify({ id, version: 1, notification_platform: "whatsapp", recipient: { to }, text })), {
+    ch.sendToQueue(QUEUE, Buffer.from(JSON.stringify({ id, version: 1, type, notification_platform: "whatsapp", recipient: { to }, text })), {
       persistent: true,
       contentType: "application/json",
       messageId: id,
@@ -40,6 +44,7 @@ export async function queueWhatsApp(to: string, text: string): Promise<string> {
  * Log and queue one message. Never throws for a failed send: the failure is recorded on the alert.
  * SENT means the queue accepted it; delivery to the phone is the sender service's job.
  * Test mode: the same text goes only to settings.testNumbers (no label; the Alert Log marks it as a test).
+ * Text or voice follows the person the message is meant for, in test mode too, so the voice path can be tried.
  */
 export async function sendMessage(m: Message, settings: Settings): Promise<{ id: string; status: AlertStatus }[]> {
   const configured = !!process.env.RABBITMQ_URL;
@@ -81,7 +86,7 @@ export async function sendMessage(m: Message, settings: Settings): Promise<{ id:
     while (attempts < max) {
       attempts++;
       try {
-        providerId = await queueWhatsApp(phone, body);
+        providerId = await queueWhatsApp(phone, body, whatsAppType(m.person.name));
         error = null;
         break;
       } catch (e) {

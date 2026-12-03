@@ -77,6 +77,10 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-2">{t("Skip to content")}</a>
       <header className="skin relative z-30 shrink-0 border-b border-slate-200 bg-white text-slate-900">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-2.5 md:px-6">
+          {/* Desktop: shrink the side menu to icons, or widen it again. The click is handled by the script in app/layout.tsx. */}
+          <button type="button" data-nav-toggle aria-label={t("Shrink or widen the menu")} title={t("Shrink or widen the menu")} className={`${quiet} -ml-2 hidden size-9 justify-center border-transparent px-0 text-slate-700 md:flex`}>
+            <Icon name="menu" className="size-5" />
+          </button>
           <Link href="/" className="flex shrink-0 items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">
             <span className="flex size-8 items-center justify-center rounded-md bg-blue-700 text-(--on-solid)">
               <Icon name="bolt" />
@@ -166,7 +170,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <nav aria-label="Main" className="skin hidden w-60 shrink-0 flex-col gap-5 overflow-y-auto border-r border-slate-200 bg-white p-4 md:flex">
+        <nav id="side" aria-label="Main" className="skin hidden w-60 shrink-0 flex-col gap-5 overflow-y-auto border-r border-slate-200 bg-white p-4 md:flex">
           {groups}
         </nav>
         <main id="main" className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-slate-50 p-4 pb-24 text-slate-900 md:p-6 print:overflow-visible">{children}</main>

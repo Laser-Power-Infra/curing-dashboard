@@ -7,7 +7,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { prisma } from "@/lib/prisma";
 import { drumScope, logScope } from "@/lib/scope";
 import { fmtDuration, hoursBetween, istDay, istDayStart, parseDateOnly, sizeTag } from "@/lib/format";
-import { drumRules, RULES, tempSteps, tileStats, trend, type RuleLevel, type RuleResult, type TowerDrum } from "@/lib/control-tower";
+import { drumRules, recoveryStats, RULES, tempSteps, tileStats, trend, type RuleLevel, type RuleResult, type TowerDrum } from "@/lib/control-tower";
 import { one, type SP } from "@/components/drums/shared";
 import { CONCERN_INCLUDE, readingWindow, tankOf, tankReadings, type ConcernDrum } from "@/services/concern-data";
 import { getLang, say, translate, type T } from "@/lib/i18n";
@@ -17,9 +17,10 @@ export const metadata: Metadata = { title: "Curing Control Tower" };
 const DAY = 86_400_000;
 // shortcut: at most this many drums drawn; pick fewer days if a period ever holds more.
 const CAP = 300;
-const C = { navy: "#1c3a6b", amber: "#f59e0b", red: "#dc2626", green: "#16a34a", grey: "#94a3b8", light: "#cbd5e1", none: "#e2e8f0" };
+// The palette of the app skin (globals.css). "navy" is now the dark green: it must stay clearly darker than the status green.
+const C = { navy: "#14371d", amber: "#c96a1a", red: "#ba1a1a", green: "#15803d", grey: "#8f9a8e", light: "#becabc", none: "#dce2db" };
 const LEVEL_BG: Record<RuleLevel, string> = { green: C.green, amber: C.amber, red: C.red, grey: C.none };
-const HATCH = `repeating-linear-gradient(-45deg, ${C.grey} 0 2px, #e2e8f0 2px 6px)`;
+const HATCH = `repeating-linear-gradient(-45deg, ${C.grey} 0 2px, ${C.none} 2px 6px)`;
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayName = (day: Date) => `${day.getUTCDate()} ${MON[day.getUTCMonth()]}`;
@@ -41,7 +42,7 @@ function tower(d: ConcernDrum): TowerDrum {
       recipeHrs: l.plannedCuringHrs != null ? Number(l.plannedCuringHrs) : l.recipe?.approvedCuringHrs != null ? Number(l.recipe.approvedCuringHrs) : null,
       recipeApproved: l.recipe ? l.recipe.status === "APPROVED" && l.recipe.inUse : null,
       testDueAt: l.testDueAt,
-      tests: l.hotSetTests.map((t) => ({ at: t.testedAt, pass: t.result === "PASS" })),
+      tests: l.hotSetTests.map((t) => ({ at: t.testedAt, pass: t.result === "PASS", retest: /retest/i.test(t.testType ?? "") })),
       sentAt: l.sentDate ?? l.requisition?.dispatchedAt ?? null,
     })),
   };
@@ -53,7 +54,7 @@ function badge(d: ConcernDrum): { label: string; bg: string } {
   if (last && !last.curingEndAt) return { label: "In tank", bg: C.navy };
   const lastTest = tests.at(-1);
   if (lastTest) return lastTest.result === "PASS" ? { label: "Pass", bg: C.green } : { label: "Fail", bg: C.red };
-  if (last) return { label: "Test due", bg: "#64748b" };
+  if (last) return { label: "Test due", bg: "#6f7a6e" };
   return { label: "Not in tank", bg: C.grey };
 }
 
@@ -107,6 +108,9 @@ export default async function ControlTowerPage({ searchParams }: { searchParams:
     const rs = inPeriod.map((x) => x.rules[i]);
     return { rule, stats: tileStats(rs), points: trend(rs, periodDays), drums: rs.filter((r) => r.level !== "grey").length };
   });
+  // Rule 8 (fail drum recovery): the drums of the period whose first test failed, for its two-part tile and its list.
+  const failed = inPeriod.flatMap((x) => (x.rules[7].recovery ? [{ d: x.d, v: x.rules[7].recovery }] : [])).sort((a, b) => (b.v.failAt ?? b.v.recureAt!).getTime() - (a.v.failAt ?? a.v.recureAt!).getTime());
+  const recovery = recoveryStats(failed.map((f) => f.v));
   const rows = all
     .filter((x) => !ruleFilter || ["red", "amber"].includes(x.rules[ruleFilter - 1].level))
     .sort((a, b) => b.red - a.red || b.amber - a.amber || (a.d.curingLogs[0]?.lotNo ?? "").localeCompare(b.d.curingLogs[0]?.lotNo ?? "", "en", { numeric: true }));
@@ -203,22 +207,69 @@ export default async function ControlTowerPage({ searchParams }: { searchParams:
                 <span className="mr-1.5 inline-flex size-5 items-center justify-center rounded-full text-[11px] text-white" style={{ background: C.navy }}>{rule.n}</span>
                 {lang === "hi" ? rule.hi : rule.en}
               </p>
-              <div className="my-2 flex h-3 overflow-hidden rounded-full bg-slate-200" aria-hidden>
-                <span style={{ width: `${stats.green}%`, background: C.green }} />
-                <span style={{ width: `${stats.amber}%`, background: C.amber }} />
-                <span style={{ width: `${stats.red}%`, background: C.red }} />
-              </div>
-              <p className="flex justify-between text-sm font-semibold tabular-nums">
-                <span className="text-green-700">{stats.green}%</span>
-                <span className="text-amber-600">{stats.amber}%</span>
-                <span className="text-red-700">{stats.red}%</span>
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-400">{t("{n} drums · {days} days trend", { n, days: periodDays.length })}</p>
-              <Spark points={points} days={periodDays.length} />
+              {rule.n === 8 ? (
+                <>
+                  <Part label={t("Re-cured")} n={recovery.recured} of={recovery.failed} c={recovery.recure} />
+                  <Part label={t("Passed after re-cure")} n={recovery.passed} of={recovery.recured} c={recovery.pass} />
+                  <p className="mt-1.5 text-[11px] text-slate-400">{t("{n} failed drums", { n: recovery.failed })}</p>
+                  {recovery.sentWithout > 0 && <p className="text-[11px] font-semibold text-red-700">{t("{n} sent without recovery", { n: recovery.sentWithout })}</p>}
+                </>
+              ) : (
+                <>
+                  <div className="my-2 flex h-3 overflow-hidden rounded-full bg-slate-200" aria-hidden>
+                    <span style={{ width: `${stats.green}%`, background: C.green }} />
+                    <span style={{ width: `${stats.amber}%`, background: C.amber }} />
+                    <span style={{ width: `${stats.red}%`, background: C.red }} />
+                  </div>
+                  <p className="flex justify-between text-sm font-semibold tabular-nums">
+                    <span className="text-green-700">{stats.green}%</span>
+                    <span className="text-amber-600">{stats.amber}%</span>
+                    <span className="text-red-700">{stats.red}%</span>
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-400">{t("{n} drums · {days} days trend", { n, days: periodDays.length })}</p>
+                  <Spark points={points} days={periodDays.length} />
+                </>
+              )}
             </Link>
           ))}
         </div>
       </section>
+
+      {/* Rule 8 tapped: every failed drum of the period with its fail, re-cure, retest and sent dates */}
+      {ruleFilter === 8 && (
+        <section className="overflow-x-auto">
+          <h2 className="mb-2 text-base font-bold" style={{ color: C.navy }}>{t("Failed drums – recovery")}</h2>
+          {failed.length === 0 ? (
+            <p className="text-sm text-slate-500">{t("No drum failed its first test in this period.")}</p>
+          ) : (
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs text-slate-500">
+                  <th className="py-1.5 pr-3 font-bold">{t("Drum")}</th>
+                  <th className="py-1.5 pr-3 font-bold">{t("Fail date")}</th>
+                  <th className="py-1.5 pr-3 font-bold">{t("Re-cure date")}</th>
+                  <th className="py-1.5 pr-3 font-bold">{t("Retest result")}</th>
+                  <th className="py-1.5 font-bold">{t("Sent date")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {failed.map(({ d, v }) => (
+                  <tr key={d.id} className="border-b border-slate-100">
+                    <td className="py-2 pr-3"><Link href={`/drums/${d.id}`} className="font-bold hover:underline focus-visible:outline-2 focus-visible:outline-blue-700">{t("Drum {no}", { no: d.drumNo })}</Link></td>
+                    <td className="py-2 pr-3 text-red-700">{v.failAt ? shortDay(v.failAt) : <span className="text-slate-500">{t("Not entered")}</span>}</td>
+                    <td className="py-2 pr-3 font-semibold" style={{ color: v.recure === "grey" ? undefined : LEVEL_BG[v.recure] }}>{v.recureAt ? shortDay(v.recureAt) : t(v.recure === "grey" ? "Failed less than 24 h ago" : "Not re-cured")}</td>
+                    <td className="py-2 pr-3 font-semibold">{v.retest == null ? <span className="font-normal text-slate-500">{t("Not entered")}</span> : v.retest ? <span className="text-green-700">{t("Pass")}</span> : <span className="text-red-700">{t("Fail")}</span>}</td>
+                    <td className="py-2">
+                      {v.sentAt ? shortDay(v.sentAt) : "–"}
+                      {v.sentWithout && <span className="ml-2 rounded-full px-2 py-0.5 text-[11px] font-bold text-white" style={{ background: C.red }}>{t("Sent without recovery")}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+      )}
 
       {/* Drum rows */}
       <section className="overflow-x-auto">
@@ -330,6 +381,19 @@ function ActionCard({ color, title, owner, children }: { color: string; title: s
   );
 }
 
+/** One part of the rule 8 tile: "label", n / of · %, and a bar split by colour (grey = waiting). */
+function Part({ label, n, of, c }: { label: string; n: number; of: number; c: Record<RuleLevel, number> }) {
+  return (
+    <div className="mt-2">
+      <p className="text-[11px] leading-tight text-slate-600">{label}</p>
+      <p className="text-sm font-semibold tabular-nums">{n} / {of}{of > 0 && ` · ${Math.round((n / of) * 100)}%`}</p>
+      <div className="mt-1 flex h-3 overflow-hidden rounded-full bg-slate-200" aria-hidden>
+        {(["green", "amber", "red", "grey"] as const).map((k) => c[k] > 0 && <span key={k} style={{ flexGrow: c[k], background: k === "grey" ? C.light : LEVEL_BG[k] }} />)}
+      </div>
+    </div>
+  );
+}
+
 function Seg({ style, tip }: { style: CSSProperties; tip: string }) {
   return <span className="absolute rounded-full" style={style} title={tip} />;
 }
@@ -355,7 +419,7 @@ function Spark({ points, days }: { points: { day: number; pct: number }[]; days:
   const last = points.at(-1)!;
   return (
     <svg viewBox="0 0 200 38" className="mt-1 h-10 w-full" aria-hidden>
-      <line x1="4" y1={y(90)} x2="196" y2={y(90)} stroke="#bbf7d0" strokeDasharray="3 3" />
+      <line x1="4" y1={y(90)} x2="196" y2={y(90)} stroke="#c4edc6" strokeDasharray="3 3" />
       <polyline points={points.map((p) => `${x(p.day)},${y(p.pct)}`).join(" ")} fill="none" stroke={C.navy} strokeWidth="2.2" />
       <circle cx={x(last.day)} cy={y(last.pct)} r="3" fill={C.navy} />
     </svg>

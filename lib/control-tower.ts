@@ -5,9 +5,16 @@ import type { Reading } from "@/lib/concerns";
 import { translate, type Msg } from "@/lib/i18n/core";
 
 export type RuleLevel = "green" | "amber" | "red" | "grey";
-export type RuleResult = { level: RuleLevel; text: string; /** event date for the trend line */ at: Date | null; /** translatable text (lib/i18n): say(t, r.msg, r.text) */ msg?: Msg };
+export type RuleResult = { level: RuleLevel; text: string; /** event date for the trend line */ at: Date | null; /** translatable text (lib/i18n): say(t, r.msg, r.text) */ msg?: Msg; /** rule 8 only, for a drum whose first test failed */ recovery?: Recovery };
+/**
+ * Rule 8, "Fail drum recovery" (MD, 2-Dec-2026), for a drum whose first hot set test failed.
+ * recure: green = re-cured or retested within 24 h of the fail, amber = later, red = not at all, grey = failed under 24 h ago.
+ * pass (only once re-cured): green = latest result is Pass, red = failed again, grey = retest result not entered.
+ */
+export type Recovery = { /** null = the fail is known only from a "Retest" row, its date was not entered */ failAt: Date | null; recureAt: Date | null; recure: RuleLevel; pass: RuleLevel; /** latest result after the fail; null = none entered */ retest: boolean | null; sentAt: Date | null; /** sent to Poly Park without a re-cure or a passing retest */ sentWithout: boolean };
 
-export type TowerTest = { at: Date; pass: boolean };
+/** `retest`: the row is a retest whose first (failed) result is not on record: the sheet import keeps one row per lot and drum, the latest. */
+export type TowerTest = { at: Date; pass: boolean; retest?: boolean };
 export type TowerCycle = {
   start: Date;
   end: Date | null;
@@ -30,7 +37,7 @@ export const RULES = [
   { n: 5, hi: "Approved recipe", en: "Recipe approved" },
   { n: 6, hi: "48 घंटे बाद test", en: "Test after wait time" },
   { n: 7, hi: "पास के बाद भेजना", en: "Sent only after pass" },
-  { n: 8, hi: "Fail → 24 घंटे में re-cure", en: "Failed drum re-cured in 24 h" },
+  { n: 8, hi: "फेल ड्रम ठीक हुआ?", en: "Fail drum recovery" },
   { n: 9, hi: "पहला hot set पास", en: "First hot set pass" },
 ] as const;
 
@@ -114,15 +121,29 @@ export function drumRules(d: TowerDrum, readings: Map<number, Reading[]>, now: D
   else if (sameIstDay(pass.at, sent)) out.push(r("amber", "Same day – check", sent));
   else out.push(r("green", "Sent after pass", sent));
 
-  // 8. Failed drum re-cured or retested within 24 h
-  const fail = tests.find((t) => !t.pass) ?? null;
-  if (!fail) out.push(r("grey", "Did not fail", null));
-  else {
-    const next = [...tests.filter((t) => t.at > fail.at).map((t) => t.at), ...d.cycles.filter((c) => c.start > fail.at).map((c) => c.start)].sort((a, b) => a.getTime() - b.getTime())[0];
-    const h = next ? hoursBetween(fail.at, next) : null;
-    if (h != null && h <= 24) out.push(r("green", "Re-cure / retest after {h}", fail.at, { h: fmtDuration(h) }));
-    else if (h == null && hoursBetween(fail.at, now) < 24) out.push(r("grey", "Failed less than 24 h ago", fail.at));
-    else out.push(r("red", h == null ? "Not re-cured – {h} since fail" : "Re-cure after {h}", fail.at, { h: fmtDuration(h ?? hoursBetween(fail.at, now)) }));
+  // 8. Fail drum recovery: was the drum that failed its first test re-cured or retested, and did it then pass?
+  if (!first || (first.pass && !first.retest)) out.push(r("grey", "Did not fail", null));
+  else if (first.retest) {
+    // Only the retest is on record: the drum failed and was retested, but when it failed is not known, so the 24 h cannot be judged.
+    const retest = tests.at(-1)!.pass;
+    const sentWithout = !!sent && !retest;
+    const res = sentWithout ? r("red", "Sent without recovery", first.at) : r(retest ? "green" : "red", retest ? "Retested · passed (fail date not entered)" : "Retested · failed again (fail date not entered)", first.at);
+    out.push({ ...res, recovery: { failAt: null, recureAt: first.at, recure: "grey", pass: retest ? "green" : "red", retest, sentAt: sent, sentWithout } });
+  } else {
+    const recureAt = [...tests.filter((t) => t.at > first.at).map((t) => t.at), ...d.cycles.filter((c) => c.start > first.at).map((c) => c.start)].sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+    const latest = tests.at(-1)!;
+    const retest = latest.at > first.at ? latest.pass : null;
+    const h = fmtDuration(hoursBetween(first.at, recureAt ?? now));
+    const recure: RuleLevel = recureAt ? (hoursBetween(first.at, recureAt) <= 24 ? "green" : "amber") : hoursBetween(first.at, now) < 24 ? "grey" : "red";
+    const pass: RuleLevel = !recureAt || retest == null ? "grey" : retest ? "green" : "red";
+    const sentWithout = !!sent && retest !== true;
+    const res = sentWithout
+      ? r("red", "Sent without recovery", first.at)
+      : !recureAt
+        ? r(recure, recure === "grey" ? "Failed less than 24 h ago" : "Not re-cured – {h} since fail", first.at, { h })
+        : // The square takes the worse of the two parts: failed again is red, else the colour of how fast it was re-cured.
+          r(pass === "red" ? "red" : recure, retest == null ? "Re-cured after {h} · retest result not entered" : retest ? "Re-cured after {h} · passed" : "Re-cured after {h} · failed again", first.at, { h });
+    out.push({ ...res, recovery: { failAt: first.at, recureAt, recure, pass, retest, sentAt: sent, sentWithout } });
   }
 
   // 9. First hot set pass
@@ -140,6 +161,20 @@ export function tileStats(results: RuleResult[]) {
   const a = pct("amber");
   const border: RuleLevel = !total ? "grey" : g >= 90 ? "green" : g + a >= 60 ? "amber" : "red";
   return { total, green: g, amber: a, red: total ? 100 - g - a : 0, border };
+}
+
+/** The two parts of the rule 8 tile: re-cured / failed, and passed / re-cured, each split by colour. */
+export function recoveryStats(list: Recovery[]) {
+  const count = (xs: RuleLevel[]) => ({ green: xs.filter((x) => x === "green").length, amber: xs.filter((x) => x === "amber").length, red: xs.filter((x) => x === "red").length, grey: xs.filter((x) => x === "grey").length });
+  const recured = list.filter((x) => x.recureAt);
+  return {
+    failed: list.length,
+    recured: recured.length,
+    passed: recured.filter((x) => x.retest === true).length,
+    sentWithout: list.filter((x) => x.sentWithout).length,
+    recure: count(list.map((x) => x.recure)),
+    pass: count(recured.map((x) => x.pass)),
+  };
 }
 
 /** One point per day with drums: green % of the drums whose event date is that day. */
