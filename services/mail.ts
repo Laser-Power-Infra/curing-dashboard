@@ -15,7 +15,7 @@ export async function sendMail(m: Mail): Promise<MailResult> {
     const res = await fetch(process.env.N8N_MAIL_URL!, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-api-key": process.env.N8N_MAIL_KEY! },
-      body: JSON.stringify({ to: m.to, cc: m.cc ?? [], subject: m.subject, text: m.text, ...(file && { attachment: { filename: file.filename, contentBase64: file.content.toString("base64") } }) }),
+      body: JSON.stringify({ type: "curing", to: m.to, cc: m.cc ?? [], subject: m.subject, text: m.text, ...(file && { attachment: { filename: file.filename, contentBase64: file.content.toString("base64") } }) }),
       signal: AbortSignal.timeout(60_000),
     });
     const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
