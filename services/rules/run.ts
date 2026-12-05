@@ -2,6 +2,7 @@
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { getSettings } from "@/lib/settings";
+import { COVERED_CONDUCTOR } from "@/lib/scope";
 import { fmtDateTime, fmtDuration, fmtM, hoursBetween, istDayStart } from "@/lib/format";
 import { escalate, type Condition } from "@/services/alerts/escalate";
 import type { AlertTrigger } from "@/generated/prisma/enums";
@@ -185,7 +186,7 @@ export async function runAll(by: string): Promise<RunResult> {
         anchors: { ...anchors, FROM_EVENT: test.createdAt },
         text: `${name} · ${fmtM(l.lengthM)} · tested ${fmtDateTime(test.testedAt)}`,
       });
-    if (lotStatus === "PASSED" && test)
+    if (lotStatus === "PASSED" && test && !(drum && COVERED_CONDUCTOR.test(drum.coreItem)))
       conditions.push({
         ...base,
         trigger: "PASSED_NO_REQUISITION",

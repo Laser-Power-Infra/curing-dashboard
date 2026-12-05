@@ -10,6 +10,7 @@ import { sendMessage } from "@/services/alerts/send";
 import { boilerWeekText, renderAlert } from "@/services/alerts/templates";
 import type { Prisma } from "@/generated/prisma/client";
 import { shiftCovered } from "@/lib/boiler-cover";
+import { notCovered } from "@/lib/scope";
 import { shiftWindow } from "@/lib/shifts";
 import { tankRows } from "@/services/concern-data";
 
@@ -221,7 +222,7 @@ export async function mdSummary(): Promise<JobResult> {
 
   const inScope = { line: { inScope: true } };
   const notSent = ["PASSED", "REQUISITION_RAISED"] as const;
-  const [md, lines, byStatus, yDrums, oldestPass, sent, firstCycle, level3, failedMessages] = await Promise.all([
+  const [md, lines, byStatus, yDrums, oldestPass, sent, firstCycle, level3, failedMessages, passedNotSent] = await Promise.all([
     prisma.responsibility.findMany({ where: { area: "MD", active: true, person: { active: true } }, include: { person: true } }),
     prisma.line.findMany({ where: { inScope: true }, orderBy: { name: "asc" } }),
     prisma.drum.groupBy({ by: ["status"], where: inScope, _count: true }),
@@ -229,11 +230,12 @@ export async function mdSummary(): Promise<JobResult> {
       where: { ...inScope, isCuringItem: true, unloadDate: yesterday },
       select: { lineId: true, unloadedAt: true, status: true, curingLogs: { orderBy: { curingStartAt: "asc" }, take: 1, select: { curingStartAt: true } } },
     }),
-    prisma.hotSetTest.findFirst({ where: { result: "PASS", curingLog: { lotStatus: { in: [...notSent] } } }, orderBy: { testedAt: "asc" }, select: { testedAt: true } }),
+    prisma.hotSetTest.findFirst({ where: { result: "PASS", curingLog: { lotStatus: { in: [...notSent] }, drum: notCovered } }, orderBy: { testedAt: "asc" }, select: { testedAt: true } }),
     prisma.curingLog.aggregate({ where: { sentDate: { gte: yStart, lt: todayStart } }, _sum: { lengthM: true } }),
     prisma.curingLog.findMany({ where: { cycleNo: 1, testResult: { not: null }, curingStartAt: { gte: new Date(now.getTime() - 30 * 24 * HOUR) } }, select: { testResult: true } }),
     prisma.escalation.count({ where: { level: { gte: 3 }, resolvedAt: null } }),
     prisma.alert.count({ where: { status: "FAILED", queuedAt: { gte: yStart } } }),
+    prisma.drum.count({ where: { ...inScope, ...notCovered, status: { in: [...notSent] } } }),
   ]);
 
   const n = (...statuses: string[]) => byStatus.filter((s) => statuses.includes(s.status)).reduce((sum, s) => sum + s._count, 0);
@@ -251,7 +253,7 @@ export async function mdSummary(): Promise<JobResult> {
     `Missing now: ${n("MISSING")}`,
     `In curing: ${n("IN_CURING")} · Awaiting test: ${n("AWAITING_TEST")} · Test overdue: ${n("TEST_OVERDUE")}`,
     `Failed (hold / re-cure): ${n("FAILED")}`,
-    `Passed, not sent: ${n(...notSent)}${oldestPass ? ` (oldest ${fmtDuration(hoursBetween(oldestPass.testedAt, now))})` : ""}`,
+    `Passed, not sent: ${passedNotSent}${oldestPass ? ` (oldest ${fmtDuration(hoursBetween(oldestPass.testedAt, now))})` : ""}`,
     `Sent yesterday: ${fmtKm(sent._sum.lengthM ?? 0)}`,
     `Pass rate (first cure, last 30 days): ${fmtPct(passRate(firstCycle.flatMap((r) => r.testResult ?? [])))}`,
     `Open level-3 escalations: ${level3}`,

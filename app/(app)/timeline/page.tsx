@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { CSSProperties, ReactNode } from "react";
 import { prisma } from "@/lib/prisma";
-import { drumScope, logScope } from "@/lib/scope";
+import { COVERED_CONDUCTOR, drumScope, logScope } from "@/lib/scope";
 import { fmtDuration, hoursBetween, istDay, istDayStart, parseDateOnly, sizeTag } from "@/lib/format";
 import { drumRules, recoveryStats, RULES, tempSteps, tileStats, trend, type RuleLevel, type RuleResult, type TowerDrum } from "@/lib/control-tower";
 import { one, type SP } from "@/components/drums/shared";
@@ -169,7 +169,15 @@ export default async function ControlTowerPage({ searchParams }: { searchParams:
             {todayData.passed.length ? todayData.passed.map((p) => (
               <p key={p.drumNo + p.lotNo}><b>{p.drumNo}</b>{p.lotNo && ` · ${t("Lot {lot}", { lot: p.lotNo })}`}{p.at && ` · ${t("pass {day}", { day: shortDay(p.at) })}`}</p>
             )) : <p className="text-slate-500">{t("Nothing waiting")}</p>}
-            {todayData.olderOpen > 0 && <p className="text-slate-500">{t("+ {n} older drums (tested over 30 days ago) – status still pass / fail", { n: todayData.olderOpen })}</p>}
+            {todayData.covered.length > 0 && (
+              <>
+                <p className="mt-1.5 font-semibold text-slate-600">{t("Covered conductors (exclusions)")}</p>
+                {todayData.covered.map((p) => (
+                  <p key={p.drumNo + p.lotNo} className="text-slate-600"><b>{p.drumNo}</b>{p.lotNo && ` · ${t("Lot {lot}", { lot: p.lotNo })}`}{p.at && ` · ${t("pass {day}", { day: shortDay(p.at) })}`}</p>
+                ))}
+              </>
+            )}
+            {todayData.olderOpen > 0 &&<p className="text-slate-500">{t("+ {n} older drums (tested over 30 days ago) – status still pass / fail", { n: todayData.olderOpen })}</p>}
           </ActionCard>
           <ActionCard color={C.red} title={`⚠ ${t("Fail – re-cure / retest pending")}`} owner={t("Responsible · {who}", { who: "Suvajit + Mukesh › MD" })}>
             {todayData.failed.length ? (
@@ -449,6 +457,7 @@ async function todayCards(now: Date) {
       where: { ...drumScope(), hotSetTests: { some: { testedAt: { gte: new Date(now.getTime() - 30 * DAY) } } } },
       select: {
         drumNo: true,
+        coreItem: true,
         curingLogs: { orderBy: { cycleNo: "asc" }, select: { lotNo: true, sentDate: true, requisition: { select: { dispatchedAt: true } }, hotSetTests: { orderBy: { testedAt: "asc" }, select: { testedAt: true, result: true } } } },
       },
     }),
@@ -468,14 +477,17 @@ async function todayCards(now: Date) {
   const outcomes = tested.flatMap((d) => {
     const last = d.curingLogs.flatMap((l) => l.hotSetTests).at(-1);
     const cyc = d.curingLogs.at(-1);
-    return last ? [{ drumNo: d.drumNo, lotNo: cyc?.lotNo ?? null, last, sent: !!(cyc?.sentDate ?? cyc?.requisition?.dispatchedAt) }] : [];
+    return last ? [{ drumNo: d.drumNo, lotNo: cyc?.lotNo ?? null, last, sent: !!(cyc?.sentDate ?? cyc?.requisition?.dispatchedAt), covered: COVERED_CONDUCTOR.test(d.coreItem) }] : [];
   });
+  // Covered conductors are excluded from the Polypark transfer: listed apart, never as "not sent yet".
+  const passedOpen = outcomes.filter((o) => o.last.result === "PASS" && !o.sent).map((o) => ({ drumNo: o.drumNo, lotNo: o.lotNo, at: o.last.testedAt, covered: o.covered }));
   const lastAt = lastRow?.time ? new Date(istDayStart(lastRow.date).getTime() + (Number(lastRow.time.slice(0, 2)) * 60 + Number(lastRow.time.slice(3, 5))) * 60_000) : null;
   return {
     tanks,
     lastReading: lastRow ? { tpl: lastRow.operator ? "Last reading {at} · {who}" : "Last reading {at}", params: { at: lastAt ? when(lastAt).split(" ").slice(1).join(" ") : shortDay(lastRow.date), who: lastRow.operator ?? "" } } : null,
     testDue: testDue.map((t) => ({ id: t.id, drumNo: t.drum?.drumNo ?? "?", lotNo: t.lotNo, due: t.testDueAt!, overdue: t.testDueAt! < now })),
-    passed: outcomes.filter((o) => o.last.result === "PASS" && !o.sent).map((o) => ({ drumNo: o.drumNo, lotNo: o.lotNo, at: o.last.testedAt })),
+    passed: passedOpen.filter((p) => !p.covered),
+    covered: passedOpen.filter((p) => p.covered),
     failed: outcomes.filter((o) => o.last.result === "FAIL").map((o) => ({ drumNo: o.drumNo, at: o.last.testedAt, sent: o.sent })).sort((a, b) => b.at.getTime() - a.at.getTime()),
     olderOpen,
     notIn: notIn.filter((d) => d.unloadedAt),

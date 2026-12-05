@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { DrumStatus, type AlertTrigger } from "@/generated/prisma/enums";
 import { can, viewer, type Perm, type SessionUser } from "@/lib/auth";
 import { getSettings } from "@/lib/settings";
-import { drumScope } from "@/lib/scope";
+import { drumScope, notCovered } from "@/lib/scope";
 import { fmtKm, fmtPct, istDay, istDayStart } from "@/lib/format";
 import { L } from "@/lib/labels";
 import { kindOf, nextAction, type Action, type Kind } from "@/lib/next-action";
@@ -63,9 +63,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const kinds = (["curing", "lab", "transfer"] as const).filter((k) => view === "all" || view === k);
   const openStatuses = Object.values(DrumStatus).filter((s) => s !== "SENT" && s !== "NOT_CURING_ITEM");
 
-  const [settings, byStatus, unloadedToday, tests, rules, ...perKind] = await Promise.all([
+  const [settings, byStatus, waitingAgg, unloadedToday, tests, rules, ...perKind] = await Promise.all([
     getSettings(),
     prisma.drum.groupBy({ by: ["status"], where: scope, _count: { _all: true }, _sum: { lengthM: true } }),
+    prisma.drum.aggregate({ where: { ...scope, ...notCovered, status: { in: ["PASSED", "REQUISITION_RAISED"] } }, _count: { _all: true }, _sum: { lengthM: true } }),
     prisma.drum.findMany({
       where: { ...scope, unloadDate: today },
       select: { unloadedAt: true, status: true, curingLogs: { where: { cycleNo: 1 }, select: { curingStartAt: true }, take: 1 } },
@@ -79,7 +80,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     // One query per team, so a long backlog of one team cannot push the others' drums out of the cap.
     ...kinds.map((k) =>
       prisma.drum.findMany({
-        where: { ...scope, status: { in: openStatuses.filter((s) => kindOf(s) === k) } },
+        where: { ...scope, ...(k === "transfer" && notCovered), status: { in: openStatuses.filter((s) => kindOf(s) === k) } },
         orderBy: { unloadedAt: { sort: "asc", nulls: "last" } },
         take: CAP,
         // Every cycle, oldest first: the last one is the latest, the way the rules engine picks it.
@@ -219,7 +220,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   );
   const late = stat("MISSING").drums;
   const overdue = stat("TEST_OVERDUE").drums;
-  const waiting = stat("PASSED", "REQUISITION_RAISED");
+  const waiting = { drums: waitingAgg._count._all, m: Number(waitingAgg._sum.lengthM ?? 0) };
   const tiles = [
     { label: t("{h}-h on time today", { h: settings.curingStartLimitHours }), value: onTime.pct == null ? "–" : fmtPct(onTime.pct), sub: onTime.pct == null ? t("nothing due yet") : t("{n} of {total} drums", { n: onTime.onTime, total: onTime.due }), href: "/office", tone: onTime.pct != null && onTime.pct < 100 ? "text-st-red" : "text-st-green" },
     { label: t("drums late now"), value: late, sub: t("not in tank"), href: `/drums${qs({ status: "MISSING" })}`, tone: late > 0 ? "text-st-red" : "text-slate-900" },

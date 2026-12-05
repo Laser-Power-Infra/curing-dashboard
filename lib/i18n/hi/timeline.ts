@@ -17,6 +17,7 @@ const timeline: Record<string, string> = {
   "Passed – not sent yet": "पास – भेजना बाकी",
   "pass {day}": "pass {day}",
   "Nothing waiting": "कुछ बाकी नहीं",
+  "Covered conductors (exclusions)": "Covered conductors (exclusions)",
   "+ {n} older drums (tested over 30 days ago) – status still pass / fail": "+ {n} पुराने drums (test 30 दिन से पहले) – status अभी भी pass / fail",
   "Fail – re-cure / retest pending": "Fail – re-cure / retest बाकी",
   "Sent to Poly Park:": "Poly Park भेज दिए गए:",

@@ -2,7 +2,7 @@
 // One query for the /transfers table and the KGP HT Core Transfer Card, so the two always list the same drums
 // (card guide §11 acceptance test).
 import { prisma } from "@/lib/prisma";
-import { logScope } from "@/lib/scope";
+import { logScope, notCovered } from "@/lib/scope";
 import type { Prisma } from "@/generated/prisma/client";
 
 const drum = { include: { line: true, product: { select: { code: true } }, curingLogs: { select: { cycleNo: true } } } } as const;
@@ -13,7 +13,7 @@ export const lengthOf = (r: { lengthM: unknown; drum: { lengthM: unknown } | nul
 /** Oldest pass first. `drumWhere` narrows the drums further (the card's line + item scope). */
 export async function readyToSend(drumWhere: Prisma.DrumWhereInput = {}) {
   const rows = await prisma.curingLog.findMany({
-    where: { drum: { ...logScope().drum, AND: [drumWhere] }, testResult: "PASS", sentDate: null, requisitionId: null },
+    where: { drum: { ...logScope().drum, AND: [drumWhere, notCovered] }, testResult: "PASS", sentDate: null, requisitionId: null },
     include: { drum, hotSetTests: { where: { result: "PASS" }, orderBy: { testedAt: "desc" }, take: 1 } },
   });
   return rows
