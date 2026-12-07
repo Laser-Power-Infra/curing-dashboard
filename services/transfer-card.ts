@@ -13,7 +13,7 @@ import type { JobResult } from "@/services/jobs";
 import type { Prisma } from "@/generated/prisma/client";
 
 export type CardSettings = { runAt: string; line: string; itemContains: string; to: string[]; cc: string[] };
-const DEFAULTS: CardSettings = { runAt: "08:41", line: "Sioplas 4", itemContains: "CORE INSULATED", to: [], cc: [] };
+const DEFAULTS: CardSettings = { runAt: "08:00", line: "Sioplas 4", itemContains: "CORE INSULATED", to: [], cc: [] };
 
 export async function cardSettings(): Promise<CardSettings> {
   const rows = await prisma.setting.findMany({ where: { key: { startsWith: "card." } } });
