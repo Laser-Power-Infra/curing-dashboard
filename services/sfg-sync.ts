@@ -6,7 +6,8 @@
  * shortcut: a voucher line deleted in the ERP stays here; compare against the feed's date window if that matters.
  */
 import { prisma } from "@/lib/prisma";
-import { parseDateOnly } from "@/lib/format";
+import { parseDateOnly, parseIstInput } from "@/lib/format";
+import { runAll } from "@/services/rules/run";
 import type { JobResult } from "@/services/jobs";
 
 // The WIP godown a drum is received into tells the line. The script pre-filters on the same codes.
@@ -20,6 +21,7 @@ export type SfgRow = { vrNo: string; slNo: string; vrDate: Date; godownCode: str
 export function sfgRows(raw: unknown[]) {
   const rows = new Map<string, SfgRow>();
   const rejected: { vrNo: string; reason: string }[] = [];
+  const entered = new Map<string, Date>(); // voucher -> ERP "Entered" time (LASTUPDATE, IST), the drum's unload time
   for (const x of raw) {
     const r = (x ?? {}) as Record<string, unknown>;
     const godownCode = str(r.GODOWN_CODE);
@@ -35,15 +37,17 @@ export function sfgRows(raw: unknown[]) {
       rejected.push({ vrNo, reason });
       continue;
     }
+    const at = parseIstInput(str(r.LASTUPDATE).replace(" ", "T"));
+    if (at) entered.set(vrNo, at);
     rows.set(`${vrNo}|${slNo}`, { vrNo, slNo, vrDate, godownCode, line, itemCode, itemName: str(r.ITEM_NAME), batchNo: str(r.BATCHNO) || null, qtyKm, userCode: str(r.USER_CODE) || null });
   }
-  return { rows: [...rows.values()], rejected };
+  return { rows: [...rows.values()], rejected, entered };
 }
 
 export async function sfgSync(body: unknown): Promise<JobResult> {
   const raw = (body as { rows?: unknown } | null)?.rows;
   if (!Array.isArray(raw)) throw new Error('Body must be { "rows": [ … ] }');
-  const { rows, rejected } = sfgRows(raw);
+  const { rows, rejected, entered } = sfgRows(raw);
 
   const existing = await prisma.sfgProduction.findMany({ where: { vrNo: { in: [...new Set(rows.map((r) => r.vrNo))] } } });
   const old = new Map(existing.map((e) => [`${e.vrNo}|${e.slNo}`, e]));
@@ -61,10 +65,24 @@ export async function sfgSync(body: unknown): Promise<JobResult> {
     updated++;
   }
 
+  // The Grid entry ID of a drum is its ERP voucher no. Fill only a blank unload time, on the voucher's own date.
+  // shortcut: the feed holds the last 3 days only, so a drum added to the dashboard later keeps a blank time; store LASTUPDATE in sfg_production if that happens.
+  let timeFilled = 0;
+  const vrDate = new Map(rows.map((r) => [r.vrNo, r.vrDate]));
+  for (const [gridEntryId, at] of entered) {
+    timeFilled += (
+      await prisma.drum.updateMany({
+        where: { gridEntryId, unloadedAt: null, unloadDate: vrDate.get(gridEntryId) },
+        data: { unloadedAt: at, unloadTimeSource: "SFG", lastSyncAt: new Date(), updatedBy: "job:SFG" },
+      })
+    ).count;
+  }
+  const alerts = timeFilled ? (await runAll("job:SFG")).alerts : 0;
+
   return {
     rowsRead: raw.length,
-    rowsChanged: inserted + updated,
-    alerts: 0,
-    details: { inserted, updated, unchanged: rows.length - fresh.length - updated, notSioplasProduction: raw.length - rows.length - rejected.length, rejected: rejected.slice(0, 200), rejectedCount: rejected.length },
+    rowsChanged: inserted + updated + timeFilled,
+    alerts,
+    details: { inserted, updated, timeFilled, unchanged: rows.length - fresh.length - updated, notSioplasProduction: raw.length - rows.length - rejected.length, rejected: rejected.slice(0, 200), rejectedCount: rejected.length },
   };
 }

@@ -4,10 +4,10 @@ import { expect, test } from "vitest";
 process.env.DATABASE_URL ??= "postgres://test";
 const { sfgRows } = await import("./sfg-sync");
 
-const receipt = { VRNO: "PL26N-00527", SLNO: "1.001", VRDATE: "2026-11-25", TNATURE: "PROD", ITEM_NATURE: "SM", ITEM_CODE: "MS0700260", ITEM_NAME: "300 SQ. MM. CORE INSULATED 33kv (SIO/GENERAL)", GODOWN_CODE: "G0399", BATCHNO: "888", QTYRECD: "2.38", QTYISSUED: "0", USER_CODE: "ADMIN" };
+const receipt = { VRNO: "PL26N-00527", SLNO: "1.001", VRDATE: "2026-11-25", TNATURE: "PROD", ITEM_NATURE: "SM", ITEM_CODE: "MS0700260", ITEM_NAME: "300 SQ. MM. CORE INSULATED 33kv (SIO/GENERAL)", GODOWN_CODE: "G0399", BATCHNO: "888", QTYRECD: "2.38", QTYISSUED: "0", USER_CODE: "ADMIN", LASTUPDATE: "2026-11-25 14:07" };
 
 test("sfgRows – keeps Sioplas production receipts, drops other movements, rejects bad rows", () => {
-  const { rows, rejected } = sfgRows([
+  const { rows, rejected, entered } = sfgRows([
     receipt,
     { ...receipt, SLNO: "2.001", QTYRECD: "0", QTYISSUED: "238" }, // material issued on the same voucher
     { ...receipt, VRNO: "IP26N-1", TNATURE: "ISTI" }, // stock transfer
@@ -16,5 +16,6 @@ test("sfgRows – keeps Sioplas production receipts, drops other movements, reje
     null,
   ]);
   expect(rows).toEqual([{ vrNo: "PL26N-00527", slNo: "1.001", vrDate: new Date("2026-11-25T00:00:00Z"), godownCode: "G0399", line: "Sioplas 4", itemCode: "MS0700260", itemName: receipt.ITEM_NAME, batchNo: "888", qtyKm: 2.38, userCode: "ADMIN" }]);
+  expect(entered).toEqual(new Map([["PL26N-00527", new Date("2026-11-25T14:07:00+05:30")]]));
   expect(rejected).toEqual([{ vrNo: "PL26N-9", reason: "Voucher date must start with YYYY-MM-DD" }]);
 });
