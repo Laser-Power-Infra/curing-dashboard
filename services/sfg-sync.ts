@@ -15,13 +15,12 @@ const GODOWN_LINE: Record<string, string> = { G0246: "Sioplas 1", G0276: "Siopla
 
 const str = (v: unknown) => (v == null ? "" : String(v).trim());
 
-export type SfgRow = { vrNo: string; slNo: string; vrDate: Date; godownCode: string; line: string; itemCode: string; itemName: string; batchNo: string | null; qtyKm: number; userCode: string | null };
+export type SfgRow = { vrNo: string; slNo: string; vrDate: Date; godownCode: string; line: string; itemCode: string; itemName: string; batchNo: string | null; qtyKm: number; userCode: string | null; enteredAt: Date | null };
 
 /** Keeps the production receipts of semi-finished items on a Sioplas line; the rest of the feed is other stock movements. */
 export function sfgRows(raw: unknown[]) {
   const rows = new Map<string, SfgRow>();
   const rejected: { vrNo: string; reason: string }[] = [];
-  const entered = new Map<string, Date>(); // voucher -> ERP "Entered" time (LASTUPDATE, IST), the drum's unload time
   for (const x of raw) {
     const r = (x ?? {}) as Record<string, unknown>;
     const godownCode = str(r.GODOWN_CODE);
@@ -37,17 +36,17 @@ export function sfgRows(raw: unknown[]) {
       rejected.push({ vrNo, reason });
       continue;
     }
-    const at = parseIstInput(str(r.LASTUPDATE).replace(" ", "T"));
-    if (at) entered.set(vrNo, at);
-    rows.set(`${vrNo}|${slNo}`, { vrNo, slNo, vrDate, godownCode, line, itemCode, itemName: str(r.ITEM_NAME), batchNo: str(r.BATCHNO) || null, qtyKm, userCode: str(r.USER_CODE) || null });
+    // ERP "Entered" time (LASTUPDATE, IST): the drum's unload time.
+    const enteredAt = parseIstInput(str(r.LASTUPDATE).replace(" ", "T"));
+    rows.set(`${vrNo}|${slNo}`, { vrNo, slNo, vrDate, godownCode, line, itemCode, itemName: str(r.ITEM_NAME), batchNo: str(r.BATCHNO) || null, qtyKm, userCode: str(r.USER_CODE) || null, enteredAt });
   }
-  return { rows: [...rows.values()], rejected, entered };
+  return { rows: [...rows.values()], rejected };
 }
 
 export async function sfgSync(body: unknown): Promise<JobResult> {
   const raw = (body as { rows?: unknown } | null)?.rows;
   if (!Array.isArray(raw)) throw new Error('Body must be { "rows": [ … ] }');
-  const { rows, rejected, entered } = sfgRows(raw);
+  const { rows, rejected } = sfgRows(raw);
 
   const existing = await prisma.sfgProduction.findMany({ where: { vrNo: { in: [...new Set(rows.map((r) => r.vrNo))] } } });
   const old = new Map(existing.map((e) => [`${e.vrNo}|${e.slNo}`, e]));
@@ -59,21 +58,24 @@ export async function sfgSync(body: unknown): Promise<JobResult> {
   for (const r of rows) {
     const e = old.get(`${r.vrNo}|${r.slNo}`);
     if (!e) continue;
-    const same = e.vrDate.getTime() === r.vrDate.getTime() && e.godownCode === r.godownCode && e.itemCode === r.itemCode && e.itemName === r.itemName && e.batchNo === r.batchNo && Number(e.qtyKm) === r.qtyKm && e.userCode === r.userCode;
+    // The first Entered time seen is kept: LASTUPDATE moves when the voucher is edited later.
+    const enteredAt = e.enteredAt ?? r.enteredAt;
+    const same = e.enteredAt?.getTime() === enteredAt?.getTime() && e.vrDate.getTime() === r.vrDate.getTime() && e.godownCode === r.godownCode && e.itemCode === r.itemCode && e.itemName === r.itemName && e.batchNo === r.batchNo && Number(e.qtyKm) === r.qtyKm && e.userCode === r.userCode;
     if (same) continue;
-    await prisma.sfgProduction.update({ where: { id: e.id }, data: r });
+    await prisma.sfgProduction.update({ where: { id: e.id }, data: { ...r, enteredAt } });
     updated++;
   }
 
   // The Grid entry ID of a drum is its ERP voucher no. Fill only a blank unload time, on the voucher's own date.
-  // shortcut: the feed holds the last 3 days only, so a drum added to the dashboard later keeps a blank time; store LASTUPDATE in sfg_production if that happens.
+  // Read from the table, not the feed: the feed holds 3 days only and a drum can reach the dashboard later.
   let timeFilled = 0;
-  const vrDate = new Map(rows.map((r) => [r.vrNo, r.vrDate]));
-  for (const [gridEntryId, at] of entered) {
+  const blank = await prisma.drum.findMany({ where: { unloadedAt: null }, select: { gridEntryId: true } });
+  const stored = await prisma.sfgProduction.findMany({ where: { vrNo: { in: blank.map((d) => d.gridEntryId) }, enteredAt: { not: null } }, select: { vrNo: true, vrDate: true, enteredAt: true } });
+  for (const s of stored) {
     timeFilled += (
       await prisma.drum.updateMany({
-        where: { gridEntryId, unloadedAt: null, unloadDate: vrDate.get(gridEntryId) },
-        data: { unloadedAt: at, unloadTimeSource: "SFG", lastSyncAt: new Date(), updatedBy: "job:SFG" },
+        where: { gridEntryId: s.vrNo, unloadedAt: null, unloadDate: s.vrDate },
+        data: { unloadedAt: s.enteredAt, unloadTimeSource: "SFG", lastSyncAt: new Date(), updatedBy: "job:SFG" },
       })
     ).count;
   }

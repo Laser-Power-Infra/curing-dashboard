@@ -38,7 +38,7 @@
 // oracle_itx_recent to /api/jobs/sfg as { "rows": [ … ] }; services/sfg-sync.ts keeps the Sioplas drum receipts.
 //
 // KGP HT Core Transfer Card – the scheduler POSTs /api/jobs/card every 10 minutes; the card is made once a day, on the
-// first call at or after settings card.runAt (08:00 IST). Every other call is a quick "skipped" (services/transfer-card.ts).
+// first call at or after settings card.runAt (08:41 IST; the 10-minute check makes that 08:50). Every other call is a quick "skipped" (services/transfer-card.ts).
 import { createHash, timingSafeEqual } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { sheetSync } from "@/services/sheet-sync";

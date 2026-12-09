@@ -1,54 +1,54 @@
-// KGP HT Core Transfer Card – daily build (MD guide v1, 30-Nov-2026 §9): query → fill → PDF → save → mail.
-// Code only, no AI. Source: this app's database only. Recipients, run time and scope are rows in `settings` (card.*).
+// KGP HT Core Transfer Card – daily build: read the plant's sheets → fill → PDF → save → mail. Code only, no AI.
+// Sources (MD guide v2, changed 08-Dec-2026, approved by MD – do not change a source without the MD's OK):
+//   S1 Curing Sheet › Curing Log, S2 Curing Sheet › Hot Set Test, S3 HT Cable Core Stock – Daily › Today (prod order → party).
+// The app's own drum table and its Sent mark are not used: "sent" = Sent Date filled in the Curing Log.
+// Recipients, run time, cut-off date and product pattern are rows in `settings` (card.*).
 import { prisma } from "@/lib/prisma";
-import { drumScope } from "@/lib/scope";
-import { pick } from "@/lib/i18n/core";
-import { sizeTag } from "@/lib/format";
-import { STATUS } from "@/components/ui";
-import { cardFileName, cardMail, cardModel, istDate, S2_ORDER, type CardModel } from "@/lib/transfer-card";
-import { readyToSend, lengthOf } from "@/services/ready-to-send";
+import { parseDateOnly } from "@/lib/format";
+import { cardFileName, cardMail, cardModel, hotSetRows, istDate, logRows, type CardModel } from "@/lib/transfer-card";
+import { readTab } from "@/services/google-sheets";
+import { toRecords } from "@/services/sheet-import";
 import { renderCardPdf } from "@/services/transfer-card-pdf";
 import { sendMail } from "@/services/mail";
 import type { JobResult } from "@/services/jobs";
-import type { Prisma } from "@/generated/prisma/client";
 
-export type CardSettings = { runAt: string; line: string; itemContains: string; to: string[]; cc: string[] };
-const DEFAULTS: CardSettings = { runAt: "08:00", line: "Sioplas 4", itemContains: "CORE INSULATED", to: [], cc: [] };
+const CURING_SHEET = process.env.CURING_SHEET_ID ?? "1GgRE8r_r75vQt4ZZlFMlPCDkkVf1DJZrlfosT0Mc_bI";
+const CORE_STOCK_SHEET = process.env.CORE_STOCK_SHEET_ID ?? "1KoWKT2_C6NWN7YB7wWmvezAbPQ1Sb82OCfHwxqsHvx0";
+
+export type CardSettings = { runAt: string; cutoffDate: string; productPattern: string; to: string[]; cc: string[] };
+// HT core only ("1C X …", "3C X …"): covered conductor is out.
+const DEFAULTS: CardSettings = { runAt: "08:41", cutoffDate: "2026-11-01", productPattern: "^\\s*[13]\\s*C\\s*X", to: [], cc: [] };
 
 export async function cardSettings(): Promise<CardSettings> {
   const rows = await prisma.setting.findMany({ where: { key: { startsWith: "card." } } });
   const v = Object.fromEntries(rows.map((r) => [r.key.slice(5), r.value])) as Partial<CardSettings>;
   const list = (x: unknown) => (Array.isArray(x) ? x.map(String).filter(Boolean) : []);
-  return { runAt: String(v.runAt ?? DEFAULTS.runAt), line: String(v.line ?? DEFAULTS.line), itemContains: String(v.itemContains ?? DEFAULTS.itemContains), to: list(v.to), cc: list(v.cc) };
+  return { runAt: String(v.runAt ?? DEFAULTS.runAt), cutoffDate: String(v.cutoffDate ?? DEFAULTS.cutoffDate), productPattern: String(v.productPattern ?? DEFAULTS.productPattern), to: list(v.to), cc: list(v.cc) };
 }
 
-/** Line + item filter (guide §3). Data error and Missing drums never qualify: section 1 is by test result, section 2 by status. */
-const scopeOf = (c: CardSettings): Prisma.DrumWhereInput => ({ line: { name: c.line }, coreItem: { contains: c.itemContains, mode: "insensitive" } });
+/** Prod order → party from the Today tab: rows from row 10 while column B is filled (A = MC no, B = prod order, D = party). */
+async function parties(): Promise<Map<string, string>> {
+  const rows = (await readTab(CORE_STOCK_SHEET, "Today")).slice(9);
+  const end = rows.findIndex((r) => !(r[1] ?? "").trim());
+  return new Map((end < 0 ? rows : rows.slice(0, end)).map((r) => [r[1].trim(), (r[3] ?? "").trim()]));
+}
 
-/** The card's rows from the database, filled into the template's cells. */
+/** The card's rows, read from the sheets at this moment and filled into the template's cells. */
 export async function buildModel(c: CardSettings, now: Date, rev: number): Promise<CardModel> {
-  const [ready, next] = await Promise.all([
-    readyToSend(scopeOf(c)),
-    prisma.drum.findMany({
-      where: { ...drumScope(), AND: [scopeOf(c)], status: { in: [...S2_ORDER] } },
-      include: { curingLogs: { orderBy: { curingStartAt: "desc" }, take: 1, select: { curingStartAt: true } } },
-    }),
-  ]);
-  return cardModel(
-    ready.map((r) => ({ party: r.drum?.party ?? null, prodOrders: r.drum?.prodOrders ?? [], core: sizeTag(r.drum?.coreItem), drumNo: r.drum?.drumNo ?? r.coreDrumNo, lengthM: r.lengthM || null, passedAt: r.passedAt })),
-    next.map((d) => ({
-      party: d.party,
-      core: sizeTag(d.coreItem),
-      drumNo: d.drumNo,
-      lengthM: lengthOf({ lengthM: null, drum: d }) || null,
-      unloadDate: d.unloadDate,
-      status: d.status,
-      statusLabel: pick(STATUS[d.status]?.label ?? d.status, "en"),
-      curingStart: d.curingLogs[0]?.curingStartAt ?? null,
-    })),
-    now,
-    rev,
-  );
+  const cutoffDate = parseDateOnly(c.cutoffDate);
+  if (!cutoffDate) throw new Error(`Setting card.cutoffDate "${c.cutoffDate}" is not a date (YYYY-MM-DD)`);
+  const [log, hotSet] = await Promise.all([readTab(CURING_SHEET, "Curing Log"), readTab(CURING_SHEET, "Hot Set Test")]);
+  const recs = toRecords(log, "Core Drum No");
+  // The tabs are read by column heading. A renamed heading (or a wrong pattern) would otherwise mail a card that says "Nil" to the plant.
+  const missing = ["Lot No", "Core Production Date", "Product", "Length (m)", "Curing Start Date", "Curing Start Time", "Test Due (auto)", "Sent Date", "Lot Status (auto)"].filter((h) => !log.some((r) => r.some((c) => c.trim() === h)));
+  if (missing.length) throw new Error(`Curing Log column(s) not found: ${missing.join(", ")}`);
+  if (!hotSet.some((r) => r.some((c) => c.trim() === "Result (auto)"))) throw new Error("Hot Set Test column not found: Result (auto)");
+  const rows = logRows(recs);
+  const pattern = new RegExp(c.productPattern, "i");
+  if (!rows.some((r) => pattern.test(r.product))) throw new Error(`No Curing Log row matches setting card.productPattern "${c.productPattern}" – ${rows.length} rows read`);
+  // The party sheet is read only when an order is filled in: until then every row is "Party not linked" anyway,
+  // and a failed read must stop the card rather than print "Order not in HT core sheet" for a good order.
+  return cardModel({ log: rows, hotSet: hotSetRows(toRecords(hotSet, "Lot No")), parties: rows.some((r) => r.prodOrder) ? await parties() : new Map(), cutoffDate, productPattern: c.productPattern, dataTime: new Date() }, now, rev);
 }
 
 /** "HH:mm" IST of an instant. */

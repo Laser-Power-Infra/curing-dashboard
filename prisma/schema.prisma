@@ -602,6 +602,7 @@ model SfgProduction {
   batchNo    String? // the drum no as typed in the ERP (also "915TOP", "N.D.")
   qtyKm      Decimal  @db.Decimal(10, 3)
   userCode   String?
+  enteredAt  DateTime? @db.Timestamptz(3) // ERP "Entered" time (LASTUPDATE): the drum's unload time; the first one seen is kept
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
