@@ -1,19 +1,20 @@
 ## KGP HT Core Transfer Card – data sources
 
-**HT Core Transfer Card sources changed 08-Dec-2026 – S1, S2, S3 (card), S4 (check panel) – approved by MD.**
+**HT Core Transfer Card sources changed 09-Dec-2026 (fix spec of that day): the Drum Register and the dashboard's own curing data.**
 Do not change any source without the MD's OK.
 
 | # | Source | Used for |
 |---|---|---|
-| S1 | Google Sheet "Curing Sheet" › Curing Log | Drum, lot, length, curing times, status, sent date, prod order |
-| S2 | Google Sheet "Curing Sheet" › Hot Set Test | The date the drum passed |
-| S3 | Google Sheet "HT Cable Core Stock – Daily" › Today | Prod order → party |
-| S4 | SFG dashboard ERP data (`STK_MOVEMENT_FY`, `STK_OPENING_FY`) | ERP check panel on `/transfer-card` only, never on the PDF – not built yet |
+| S1 | Google Sheet "Sioplas Drum Stock & Curing" › Drum Register (rows of Sioplas 4 whose item holds "CORE INSULATED") | Which drums exist (Grid entry ID), party, prod order, core, drum no and size, length, Stock status as it is now |
+| S2 | The dashboard's database, joined on the Grid entry ID | Sent mark, Hot Set result and time, curing start, expected ready |
+| S3 | ERP stock at Kharagpur (old scheduler rule: made − ILTI issued from the WIP godown) | **Not connected**: `erpKharagpurStock()` in `services/transfer-card.ts` is a stub, so the register's Stock status decides. Its comment says which SFG API tables can and cannot feed it |
 
-- The card no longer reads the dashboard's own drum table, the Drum Register or the app's Sent mark. "Sent" = Sent Date filled in the Curing Log.
-- The sheets are read at the start of every card run (the daily run and every "Generate now"). The code is `services/transfer-card.ts` (reading) and `lib/transfer-card.ts` (rules, MD Developer Guide v2 §4).
-- Run time, mail list, cut-off date and product pattern are rows in the `settings` table (`card.*`).
-- The app's Google account (`GOOGLE_TOKEN_JSON`) must be a Viewer on both sheets. S3 is read only once a Prod Order is filled in the Curing Log.
+- A drum is its Grid entry ID. The drum number is only a label: process drum numbers are used again.
+- A drum is off the card when the register says Consumed or the app has it as Sent (and, once S3 is connected, when ERP shows it transferred).
+- FREE STOCK lines and data problems go in a separate mail to the MD (`card.cc`), never on the card.
+- The register is read at the start of every card run (the daily run and every "Generate now"), read only. The code is `services/transfer-card.ts` (reading) and `lib/transfer-card.ts` (rules).
+- Run time and mail list are rows in the `settings` table (`card.*`). `card.cutoffDate` and `card.productPattern` are no longer read.
+- The app's Google account (`GOOGLE_TOKEN_JSON`) must be a Viewer on the drum sheet.
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 

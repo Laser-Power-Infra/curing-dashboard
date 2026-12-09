@@ -1,6 +1,6 @@
 // "Ready to send": curing cycles that passed and are not sent or on a requisition yet (guide rules 5.6, 5.7).
-// The /transfers table. Since 08-Dec-2026 (card guide v2) the KGP HT Core Transfer Card no longer uses this:
-// it reads the plant's Curing Sheet (services/transfer-card.ts), so the two can differ.
+// The /transfers table. The KGP HT Core Transfer Card does not use this: it starts from the Drum Register's
+// Stock status as it is now (services/transfer-card.ts), so the two can differ.
 import { prisma } from "@/lib/prisma";
 import { logScope, notCovered } from "@/lib/scope";
 import type { Prisma } from "@/generated/prisma/client";

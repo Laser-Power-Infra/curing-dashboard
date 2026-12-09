@@ -1,5 +1,5 @@
-// KGP HT Core Transfer Card (MD guide v2, 08-Dec-2026): the latest card, "Generate now" (Rev + 1), and past cards.
-// The daily run is the scheduler's job /api/jobs/card; the card itself is built from the plant's sheets in services/transfer-card.ts.
+// KGP HT Core Transfer Card: the latest card, "Generate now" (Rev + 1), and past cards.
+// The daily run is the scheduler's job /api/jobs/card; the card itself is built from the Drum Register and the curing data in services/transfer-card.ts.
 import { prisma } from "@/lib/prisma";
 import { can, viewer } from "@/lib/auth";
 import { fmtDateOnly, fmtDateTime, fmtKm } from "@/lib/format";
