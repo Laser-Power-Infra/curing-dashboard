@@ -34,8 +34,10 @@
 //                  "rejected": [ { "row": 7, "gridEntryId": "331200", "reason": "Drum no is blank" } ] } }
 // A POST without rows records a successful run with zero rows.
 //
-// SFG production sync – the scheduler script curing-sfg-sync.sh POSTs rows of the SFG Dashboard API table
+// SFG production sync – the scheduler script curing-job.sh POSTs rows of the SFG Dashboard API table
 // oracle_itx_recent to /api/jobs/sfg as { "rows": [ … ] }; services/sfg-sync.ts keeps the Sioplas drum receipts.
+// The same body may carry "grid": [ { "id", "date", "uploaded_time" } ] from the table grid_production: the
+// uploaded time of a Work-on-Grid entry is the unload time of the drum with that Grid entry ID.
 //
 // KGP HT Core Transfer Card – the scheduler POSTs /api/jobs/card every 10 minutes; the card is made once a day, on the
 // first call at or after settings card.runAt (08:41 IST; the 10-minute check makes that 08:50). Every other call is a quick "skipped" (services/transfer-card.ts).
