@@ -1,19 +1,18 @@
-// KGP HT Core Transfer Card – daily build: read the Drum Register and the app's own curing data → fill → PDF → save → mail. Code only, no AI.
-// Sources (fix spec of 09-Dec-2026): the Drum Register (which drums exist, their Stock status as it is now) and this
-// app's database (Sent mark, Hot Set result, curing times), joined on the Grid entry ID. Read only: nothing is written to a sheet.
-// The dashboard's copy of Stock status is not used: the drum sync only adds new drums and never refreshes it.
-// Recipients and run time are rows in `settings` (card.*).
+// KGP HT Core Transfer Card – daily build: ERP stock at Kharagpur + the app's own curing data → fill → PDF → save → mail. Code only, no AI.
+// Sources (since 09-Dec-2026): what stands at Kharagpur is the ERP stock of the Sioplas 4 WIP godown, by drum – the hourly SFG job
+// stores the latest (services/sfg-sync.ts, settings row feed.kgpStock; Vercel cannot reach the factory API itself). The Curing Log
+// gives each drum's number, length, Sent mark, Hot Set result and curing times; party and order come from the dashboard's drum of
+// the same ERP voucher, else from the item's one open Kharagpur production order in ERP (stored with the stock). No Grid table is read.
+// Nothing is read from or written to a sheet here. Recipients and run time are rows in `settings` (card.*).
 import { prisma } from "@/lib/prisma";
+import { parseDateOnly } from "@/lib/format";
 import { pick } from "@/lib/i18n/core";
 import { STATUS } from "@/components/ui";
-import { cardFileName, cardMail, cardModel, cardNote, istDate, registerDrums, type CardInput, type CardModel, type DrumState, type ErpStock } from "@/lib/transfer-card";
-import { readTab } from "@/services/google-sheets";
-import { toRecords } from "@/services/sheet-import";
+import { cardFileName, cardMail, cardModel, cardNote, istDate, type CardInput, type CardModel } from "@/lib/transfer-card";
+import { KGP_STOCK_KEY, type KgpOrder, type KgpStockRow } from "@/services/sfg-sync";
 import { renderCardPdf } from "@/services/transfer-card-pdf";
 import { sendMail } from "@/services/mail";
 import type { JobResult } from "@/services/jobs";
-
-const DRUM_SHEET = process.env.DRUM_SHEET_ID ?? "19cdxIdqaviuiCjaACIQSiawALz8HiyX_5I4vVXrH1Mo";
 
 export type CardSettings = { runAt: string; to: string[]; cc: string[] };
 
@@ -24,66 +23,57 @@ export async function cardSettings(): Promise<CardSettings> {
   return { runAt: String(v.runAt ?? "08:41"), to: list(v.to), cc: list(v.cc) };
 }
 
-/**
- * STUB – ERP stock check at Kharagpur (old scheduler rule, lib/transfer-card.ts kharagpurKm): not connected yet.
- * null = the card falls back to the register rule (a drum is at Kharagpur until its Stock status is Consumed or it is marked Sent).
- * The rule needs, per production order (or at least per core item) of Sioplas 4: PROD km received in, and ILTI km issued out of,
- * the Kharagpur WIP godown (G0002 "WIP GODOWN" until mid-Nov-2026, G0399 "SIOPLAS-4 KGP WIP" since).
- * What the SFG API offers today (checked 09-Dec-2026) does not give that as it stands:
- *   - oracle_itx_recent has PROD and ILTI lines with the drum no (BATCHNO), but only the last 3 days, and ORDER_VRNO is blank on them;
- *   - STK_MOVEMENT_FY (oracle_817039f9) is the whole year per item, godown, day and nature, with no order and no drum; on it
- *     PROD received − ILTI issued overstates the stock (95 km against 31 km in the ERP stock report), because stock also leaves by PROD issue and M2M.
- * Two feeds that would work: (a) STOCK_REPORT (oracle_894e5742) rows of godown G0399 – item, BATCHNO, quantity: the stock itself, by drum;
- * (b) keep the G0399 ILTI lines of oracle_itx_recent, which the hourly /api/jobs/sfg call already receives and services/sfg-sync.ts drops.
- * Vercel cannot reach the SFG API, so either way the scheduler POSTs the rows and this function reads what was stored.
- */
-export async function erpKharagpurStock(): Promise<ErpStock[] | null> {
-  return null;
-}
+/** The latest ERP stock rows (HT core only) joined to what the app knows. `stock` may be given (a preview); else the stored one is read. null = none stored yet. */
+export async function cardInput(given?: { at: string; rows: KgpStockRow[]; orders?: KgpOrder[] }): Promise<CardInput | null> {
+  const snap = given ?? ((await prisma.setting.findUnique({ where: { key: KGP_STOCK_KEY } }))?.value as { at?: string; rows?: KgpStockRow[]; orders?: KgpOrder[] } | undefined);
+  if (!snap?.at || !Array.isArray(snap.rows)) return null;
+  const rows = snap.rows.filter((r) => r.itemName.toUpperCase().includes("CORE INSULATED"));
 
-/** The register as it is at this moment, and what the app knows about each drum that is not Consumed. */
-export async function cardInput(): Promise<Omit<CardInput, "erp">> {
-  const tab = await readTab(DRUM_SHEET, "Drum Register");
-  const dataTime = new Date();
-  // The tab is read by column heading. A renamed "Stock status" would otherwise put every drum ever made on the card.
-  const missing = ["Line", "Made on", "Prod Order", "Party", "Core / conductor", "Drum no", "Drum size", "Length (m)", "Stock status"].filter((h) => !tab.some((r) => r.some((c) => c.trim() === h)));
-  if (missing.length) throw new Error(`Drum Register column(s) not found: ${missing.join(", ")}`);
-  const register = registerDrums(toRecords(tab, "Grid entry ID"));
-  if (!register.length) throw new Error(`No Sioplas 4 CORE INSULATED row in the Drum Register – ${tab.length} rows read`);
-
-  const found = await prisma.drum.findMany({
-    where: { gridEntryId: { in: register.filter((d) => !d.consumed).map((d) => d.gridEntryId) } },
-    select: {
-      gridEntryId: true,
-      status: true,
-      curingLogs: {
-        orderBy: [{ cycleNo: "desc" }, { curingStartAt: "desc" }],
-        select: { sentDate: true, testResult: true, curingStartAt: true, curingEndAt: true, testDueAt: true, createdAt: true, hotSetTests: { where: { result: "PASS" }, orderBy: { testedAt: "desc" }, take: 1, select: { testedAt: true } } },
-      },
-    },
+  // The ERP receipt of a stock drum (same item, drum no and day) is its voucher, and a dashboard drum's Grid entry ID.
+  const receipts = await prisma.sfgProduction.findMany({ where: { godownCode: "G0399", itemCode: { in: rows.map((r) => r.itemCode) }, batchNo: { in: rows.map((r) => r.batchNo) } }, select: { vrNo: true, itemCode: true, batchNo: true, vrDate: true } });
+  const voucher = (r: KgpStockRow) => receipts.find((x) => x.itemCode === r.itemCode && x.batchNo === r.batchNo && x.vrDate.toISOString().slice(0, 10) === r.prodDate)?.vrNo ?? null;
+  const known = new Map((await prisma.drum.findMany({ where: { gridEntryId: { in: receipts.map((x) => x.vrNo) } }, select: { gridEntryId: true, party: true, prodOrders: true, drumSize: true } })).map((d) => [d.gridEntryId, d]));
+  // One core item can belong to several orders: the order is printed only when one open Kharagpur order is left. Never a guess.
+  const only = (code: string) => {
+    const o = (snap.orders ?? []).filter((x) => x.itemCode === code);
+    return o.length === 1 ? o[0] : undefined;
+  };
+  const stock = rows.map((r) => {
+    const gridEntryId = voucher(r);
+    const d = gridEntryId ? known.get(gridEntryId) : undefined;
+    if (!d?.party) return { itemCode: r.itemCode, itemName: r.itemName, drumNo: r.batchNo, km: r.km, madeOn: parseDateOnly(r.prodDate), gridEntryId, party: only(r.itemCode)?.party ?? "", prodOrder: only(r.itemCode)?.order ?? "", drumSize: d?.drumSize ?? "" };
+    return { itemCode: r.itemCode, itemName: r.itemName, drumNo: r.batchNo, km: r.km, madeOn: parseDateOnly(r.prodDate), gridEntryId, party: d?.party ?? "", prodOrder: d?.prodOrders.join(", ") ?? "", drumSize: d?.drumSize ?? "" };
   });
-  const app = new Map<string, DrumState>(
-    found.map((d) => {
-      const last = d.curingLogs[0]; // latest cycle
-      return [
-        d.gridEntryId,
-        {
-          sent: d.status === "SENT" || d.curingLogs.some((c) => c.sentDate),
-          passedAt: last?.testResult === "PASS" ? (last.hotSetTests[0]?.testedAt ?? last.curingEndAt ?? last.createdAt) : null,
-          status: d.status,
-          statusLabel: pick(STATUS[d.status]?.label ?? d.status, "en"),
-          curingStart: last?.curingStartAt ?? null,
-          expectedReady: last?.testDueAt ?? null,
-        },
-      ];
-    }),
-  );
-  return { register, app, dataTime };
+
+  // Curing rows from two days before the oldest stock drum: the card matches them to the drums by drum no and time.
+  const oldest = Math.min(Date.now(), ...stock.map((d) => d.madeOn?.getTime() ?? Date.now()));
+  const logs = await prisma.curingLog.findMany({
+    where: { curingStartAt: { gte: new Date(oldest - 2 * 86_400_000) } },
+    select: { lotNo: true, coreDrumNo: true, lengthM: true, curingStartAt: true, curingEndAt: true, sentDate: true, testResult: true, lotStatus: true, testDueAt: true, createdAt: true, hotSetTests: { where: { result: "PASS" }, orderBy: { testedAt: "desc" }, take: 1, select: { testedAt: true } } },
+  });
+  const curing = logs.map((l) => {
+    const status = l.lotStatus ?? "IN_CURING";
+    return {
+      lotNo: l.lotNo,
+      drumNo: l.coreDrumNo,
+      km: l.lengthM == null ? null : Number(l.lengthM) / 1000,
+      start: l.curingStartAt,
+      end: l.curingEndAt,
+      sent: !!l.sentDate || status === "SENT",
+      passedAt: l.testResult === "PASS" ? (l.hotSetTests[0]?.testedAt ?? l.curingEndAt ?? l.createdAt) : null,
+      status,
+      statusLabel: pick(STATUS[status]?.label ?? status, "en"),
+      expectedReady: l.testDueAt,
+    };
+  });
+  return { stock, curing, dataTime: new Date(snap.at) };
 }
 
 /** The card's rows as they stand at this moment. */
 export async function buildModel(now: Date, rev: number): Promise<CardModel> {
-  return cardModel({ ...(await cardInput()), erp: await erpKharagpurStock() }, now, rev);
+  const input = await cardInput();
+  if (!input) throw new Error("ERP stock at Kharagpur has not been received yet (hourly SFG job)");
+  return cardModel(input, now, rev);
 }
 
 /** "HH:mm" IST of an instant. */
@@ -99,6 +89,8 @@ export async function generateCard({ by, auto }: { by: string; auto: boolean }) 
   const cardDate = istDate(now);
   const today = await prisma.transferCard.findMany({ where: { cardDate }, select: { rev: true }, orderBy: { rev: "desc" } });
   if (auto && (today.length || istClock(now) < c.runAt)) return { card: null, skipped: today.length ? "Already made today" : `Runs at ${c.runAt} IST` };
+  // Before the first stock feed the scheduler waits quietly: a failed build would mail the MD on every 10-minute check.
+  if (auto && !(await prisma.setting.findUnique({ where: { key: KGP_STOCK_KEY }, select: { key: true } }))) return { card: null, skipped: "ERP stock at Kharagpur not received yet" };
   const rev = (today[0]?.rev ?? 0) + 1;
 
   let model: CardModel;

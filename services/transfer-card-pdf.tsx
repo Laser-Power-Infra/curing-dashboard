@@ -3,7 +3,7 @@
 // Rows never split across pages; a table that runs on repeats its column headings (guide v2 §4.7).
 import path from "node:path";
 import { Document, Font, Page, Path, StyleSheet, Svg, Text, View, renderToBuffer, type Styles } from "@react-pdf/renderer";
-import { drums, type CardModel } from "@/lib/transfer-card";
+import { drums, s2Count, type CardModel } from "@/lib/transfer-card";
 
 const BLUE = "#1c3a6b";
 const ORANGE = "#c2410c";
@@ -35,7 +35,7 @@ const s = StyleSheet.create({
 
 type Col = { w: string; right?: boolean };
 const S1: Col[] = [{ w: "3%" }, { w: "14%" }, { w: "11%" }, { w: "13%" }, { w: "7%" }, { w: "13%" }, { w: "7%", right: true }, { w: "10%" }, { w: "7%", right: true }, { w: "15%" }];
-const S2: Col[] = [{ w: "3%" }, { w: "12%" }, { w: "10%" }, { w: "13%" }, { w: "7%" }, { w: "13%" }, { w: "6%", right: true }, { w: "7%" }, { w: "12%" }, { w: "8%" }, { w: "9%" }];
+const S2: Col[] = [{ w: "3%" }, { w: "12%" }, { w: "10%" }, { w: "13%" }, { w: "8%" }, { w: "7%" }, { w: "6%", right: true }, { w: "7%" }, { w: "17%" }, { w: "8%" }, { w: "9%" }];
 const ACT: Col[] = [{ w: "18%" }, { w: "69%" }, { w: "13%" }];
 
 type Cell = string | number | { text: string; style: Styles[string] };
@@ -94,7 +94,7 @@ export function CardPdf({ m }: { m: CardModel }) {
           cols={S2}
           head={["#", "Party", "Prod order", "Core", "Drum no", "Drum size", "Core km", "Made on", "Status", "Curing start", "Expected ready"]}
           rows={m.s2.map((r) => [r.i, r.party, r.order, r.core, r.drum, r.size, r.km, r.made, r.orange ? { text: r.status, style: s.fail } : r.status, r.start, r.ready])}
-          total={["", `Total · ${drums(m.s2Drums)}${m.s2ToConfirm ? ` · ${m.s2ToConfirm} to confirm` : ""}`, "", "", "", "", m.s2Km, "", "", "", ""]}
+          total={["", `Total · ${s2Count(m)}`, "", "", "", "", m.s2Km, "", "", "", ""]}
           empty="Nil"
         />
 
@@ -103,11 +103,11 @@ export function CardPdf({ m }: { m: CardModel }) {
             <Text style={s.actH}>ACTION REQUIRED</Text>
             <Row cols={ACT} cells={["Who", "Action", "By when"]} style={[s.actCell, s.actTh]} />
             <Row cols={ACT} cells={["Nilanjana", "Place lorry · section 1 drums · enter lorry no and loading time", m.cardDate]} style={[s.actCell]} />
-            <Row cols={ACT} cells={["Kuntal", "Curing end and hot set result · section 2 drums · confirm drum numbers where asked", "Same shift"]} style={[s.actCell]} />
+            <Row cols={ACT} cells={["Kuntal", "Curing end and hot set result · section 2 drums · party and order where marked to confirm", "Same shift"]} style={[s.actCell]} />
             <Row cols={ACT} cells={["Mukesh · Devika", "Load section 1 drums · ERP transfer entry · mark Sent", m.cardDate]} style={[s.actCell]} />
             <Row cols={ACT} cells={["Shambhu · Jayanta", "Priority · if section 1 is more than one lorry", m.cardDate]} style={[s.actCell]} />
           </View>
-          <Text style={s.foot}>Follow only the latest version · Source: Drum Register · Curing Dashboard · {m.erpChecked ? "ERP stock check" : "ERP stock check not connected"} · Data time {m.dataTime} · Generated {m.generatedAt}</Text>
+          <Text style={s.foot}>Follow only the latest version · Source: ERP stock at Kharagpur · Curing Dashboard · Data time {m.dataTime} · Generated {m.generatedAt}</Text>
         </View>
       </Page>
     </Document>

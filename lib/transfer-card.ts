@@ -1,158 +1,121 @@
-// KGP HT Core Transfer Card – which drums go on the card and what each cell says (fix spec of 09-Dec-2026).
-// Pure: no database, no sheet, no AI. A drum is its Grid entry ID; the drum number is only a label, because
-// process drum numbers are used again (633 is on five register rows).
-import { fmtDateOnly, fmtDateTime, parseDateOnly, sizeTag } from "@/lib/format";
-import { sheetDate, sheetNumber } from "@/services/sheet-import";
+// KGP HT Core Transfer Card – which drums go on the card and what each cell says.
+// Pure: no database, no sheet, no AI.
+// What is at Kharagpur = the ERP stock of the Sioplas 4 WIP godown, by drum (since 09-Dec-2026: the Drum Register
+// stopped on 28-Nov-2026, so a card read from it was empty while 31 core km stood at Kharagpur).
+// A drum is its ERP stock line (item + drum no + production date); the drum number alone is only a label, because
+// process drum numbers are used again.
+// The ERP stock says which drums stand at Kharagpur and how many km in all; the drum's Curing Log row gives the number,
+// length, dates and status printed on its line, as on the MD's own card of 09-Dec-2026. ERP stock with no unsent
+// drum in the Curing Log is one "to be confirmed by Kuntal" line per item.
+import { fmtDateOnly, fmtDateTime, istDayStart, sizeTag } from "@/lib/format";
 
-export const NOT_LINKED = "Party not linked";
 export const TO_CONFIRM = "to confirm";
-export const BY_KUNTAL = "Drum numbers to be confirmed by Kuntal";
-/** An order is on the card only when more than this many core km are still at Kharagpur (old scheduler rule). */
+/** An item is on the card only when more than this many core km of it are still at Kharagpur (old scheduler rule). */
 export const MIN_KM = 0.2;
+const DAY = 86_400_000;
 
-/** One Drum Register row of the card's line and item. Date-only values are UTC-midnight Dates. */
-export type RegisterDrum = { gridEntryId: string; madeOn: Date | null; prodOrder: string; party: string; coreItem: string; drumNo: string; drumSize: string; lengthM: number | null; consumed: boolean };
-/** What the app knows about one drum (by Grid entry ID): its Sent mark and its latest curing cycle. */
-export type DrumState = { sent: boolean; passedAt: Date | null; status: string; statusLabel: string; curingStart: Date | null; expectedReady: Date | null };
-/** ERP position of one core item at Kharagpur: PROD received in, and ILTI issued out of, the WIP godown (core km). */
-export type ErpStock = { coreItem: string; prodKm: number; iltiKm: number };
+/** One drum in ERP stock at Kharagpur. Party and order: the dashboard's drum of the same ERP voucher, else the item's one open Kharagpur order, else "". */
+export type StockDrum = { itemCode: string; itemName: string; drumNo: string; km: number; madeOn: Date | null; gridEntryId: string | null; party: string; prodOrder: string; drumSize: string };
+/** One Curing Log row (one curing cycle of a drum). `passedAt` is set when the cycle's Hot Set result is Pass. `km` is the Curing Log length. */
+export type CuringRow = { lotNo: string | null; drumNo: string; km: number | null; start: Date; end: Date | null; sent: boolean; passedAt: Date | null; status: string; statusLabel: string; expectedReady: Date | null };
 export type CardInput = {
-  register: RegisterDrum[];
-  app: Map<string, DrumState>;
-  /** null = no ERP feed: the register's Stock status alone decides. */
-  erp: ErpStock[] | null;
-  /** When the register was read: the footer's "Data time". */
+  stock: StockDrum[];
+  curing: CuringRow[];
+  /** When the ERP stock was received: the footer's "Data time". */
   dataTime: Date;
 };
 
-/** Drum Register records (keyed by the sheet's header row) → the rows of one line whose item holds `item`. */
-export const registerDrums = (recs: Record<string, string>[], line = "Sioplas 4", item = "CORE INSULATED"): RegisterDrum[] =>
-  recs
-    .filter((r) => r["Grid entry ID"] && r["Line"] === line && (r["Core / conductor"] ?? "").toUpperCase().includes(item))
-    .map((r) => ({
-      gridEntryId: r["Grid entry ID"],
-      madeOn: parseDateOnly(sheetDate(r["Made on"] ?? "")),
-      prodOrder: r["Prod Order"] ?? "",
-      party: r["Party"] ?? "",
-      coreItem: r["Core / conductor"],
-      drumNo: r["Drum no"] ?? "",
-      drumSize: r["Drum size"] ?? "",
-      lengthM: sheetNumber(r["Length (m)"] ?? ""),
-      consumed: (r["Stock status"] ?? "").toLowerCase() === "consumed",
-    }));
+/** "907TOP" and "907" are one process drum: the Curing Log is written without TOP / BOT. */
+const drumKey = (s: string) => s.trim().toUpperCase().replace(/\s*-?\s*(TOP|BOT|BOTTOM)$/, "");
 
-/** Old scheduler rule: still at Kharagpur = made (the higher of ERP production and the Grid entries) − ERP transfer out. */
-export const kharagpurKm = (erp: ErpStock, gridKm: number) => Math.max(erp.prodKm, gridKm) - erp.iltiKm;
+const ORANGE = new Set(["FAILED", "TEST_OVERDUE"]);
+/** Cured and waiting for the hot set test. */
+const CURED = new Set(["AWAITING_TEST", "TEST_OVERDUE"]);
 
-/** Section 2 order: FAILED, TEST_OVERDUE, AWAITING_TEST, IN_CURING, then the rest (made, not in curing yet). */
-const S2_ORDER = ["FAILED", "TEST_OVERDUE", "AWAITING_TEST", "IN_CURING"];
-const ORANGE = new Set(S2_ORDER.slice(0, 2));
-const rank = (s: string) => (S2_ORDER.includes(s) ? S2_ORDER.indexOf(s) : S2_ORDER.length);
-
-/** Metres → km to 1 decimal, round half up (5,050 m → 5.1; toFixed alone gives 5.0). */
-const kmOf = (m: number) => (Math.round(m / 100) / 10).toFixed(1);
-export const km = (m: number | null) => (m == null ? TO_CONFIRM : kmOf(m));
-const sum = (rows: RegisterDrum[]) => rows.reduce((s, r) => s + (r.lengthM ?? 0), 0);
+/** km to 1 decimal, round half up (5.05 → 5.1; toFixed alone gives 5.0). */
+export const km = (n: number) => (Math.round(n * 10 + 1e-6) / 10).toFixed(1);
+const sum = (rows: StockDrum[]) => rows.reduce((s, r) => s + r.km, 0);
 /** "1 drum", "2 drums". */
 export const drums = (n: number) => `${n} drum${n === 1 ? "" : "s"}`;
 const time = (d: Date | null | undefined) => d?.getTime() ?? 0;
-const isFree = (d: RegisterDrum) => d.party.trim().toUpperCase() === "FREE STOCK";
-/** A drum named for a person: the number is a label, the Grid entry ID says which drum. */
-const name = (d: RegisterDrum) => `drum ${d.drumNo} (Grid ID ${d.gridEntryId}, ${d.party || NOT_LINKED}, ${d.prodOrder || "no order"}, ${km(d.lengthM)} km)`;
+const isFree = (d: StockDrum) => d.party.trim().toUpperCase() === "FREE STOCK";
+/** A drum named for a person: the number is a label; the item, production date and length say which drum. */
+const name = (d: StockDrum) => `drum ${d.drumNo} (${d.gridEntryId ? `Grid ID ${d.gridEntryId}, ` : ""}${sizeTag(d.itemName) || d.itemName}, made ${d.madeOn ? fmtDateOnly(d.madeOn) : "?"}, ${km(d.km)} km${d.party ? `, ${d.party}` : ""})`;
 
 export function cardModel(input: CardInput, now: Date, rev: number) {
   const today = istDate(now);
-  const state = (d: RegisterDrum) => input.app.get(d.gridEntryId);
-  // Rules 2 and 3: never a Consumed drum, never one marked Sent in the app.
-  const live = input.register.filter((d) => !d.consumed && !state(d)?.sent);
   const notes: string[] = [];
 
-  // Rules 4 and 5: the ERP stock check, per core item. ERP stock lines carry no production order, so the
-  // item is the finest level both sides share; several orders of one item share its stock.
-  let onCard = live;
-  const unknown: { coreItem: string; m: number; like: RegisterDrum | undefined }[] = [];
-  if (input.erp) {
-    onCard = [];
-    for (const coreItem of new Set([...input.erp.map((e) => e.coreItem), ...live.map((d) => d.coreItem)])) {
-      const all = input.register.filter((d) => d.coreItem === coreItem).sort((a, b) => time(b.madeOn) - time(a.madeOn));
-      const mine = all.filter((d) => live.includes(d));
-      const erp = input.erp.find((e) => e.coreItem === coreItem);
-      // An item the feed does not have: the register decides, as without a feed.
-      if (!erp) {
-        onCard.push(...mine);
-        continue;
-      }
-      const atKgpM = kharagpurKm(erp, sum(all) / 1000) * 1000;
-      if (atKgpM <= MIN_KM * 1000) {
-        if (mine.length) notes.push(`ERP shows nothing at Kharagpur for ${coreItem}, but the register has ${drums(mine.length)} not Consumed: ${mine.map(name).join("; ")}.`);
-        continue;
-      }
-      // Newest first, until the drums' length adds up to the quantity.
-      let m = 0;
-      const taken: RegisterDrum[] = [];
-      for (const d of mine) {
-        if (m >= atKgpM - 0.5) break; // half a metre: float noise in the km figures
-        taken.push(d);
-        m += d.lengthM ?? 0;
-      }
-      onCard.push(...taken);
-      if (taken.length < mine.length) notes.push(`${coreItem}: ERP shows ${kmOf(atKgpM)} km at Kharagpur, the register has more drums not Consumed: ${mine.slice(taken.length).map(name).join("; ")}.`);
-      if (atKgpM - m > MIN_KM * 1000) {
-        unknown.push({ coreItem, m: atKgpM - m, like: all[0] });
-        notes.push(`${coreItem}: ERP shows ${kmOf(atKgpM - m)} km at Kharagpur with no matching drum in the register.`);
-      }
-    }
-  }
+  // The curing rows of a stock drum: same drum no, started on or after the drum was made. One day of slack
+  // for an ERP receipt dated the day after the drum came off. Latest cycle first.
+  // shortcut: no upper bound – a drum number made again while the older drum is still in stock would share its rows; bound by the next production date if that happens.
+  const cycles = new Map(
+    input.stock.map((d) => [d, input.curing.filter((c) => drumKey(c.drumNo) === drumKey(d.drumNo) && c.start.getTime() >= (d.madeOn ? istDayStart(d.madeOn).getTime() - DAY : 0)).sort((a, b) => time(b.start) - time(a.start) || (b.lotNo ?? "").localeCompare(a.lotNo ?? ""))] as const),
+  );
+  const last = (d: StockDrum) => cycles.get(d)![0] as CuringRow | undefined;
 
-  // Rule 7: FREE STOCK is not on the plant card.
-  const free = [...onCard.filter(isFree).map((d) => `${name(d)} · ${state(d)?.statusLabel ?? "Made"}`), ...unknown.filter((u) => u.like && isFree(u.like)).map((u) => `${u.coreItem} · ${kmOf(u.m)} km in ERP, drum numbers not in the register`)];
-  const rows = onCard.filter((d) => !isFree(d));
-  const toConfirm = unknown.filter((u) => !(u.like && isFree(u.like)));
+  // Old scheduler rule: an item with 0.2 core km or less at Kharagpur is not worth a line.
+  const itemKm = (item: string) => sum(input.stock.filter((d) => d.itemName === item));
+  const enough = input.stock.filter((d) => itemKm(d.itemName) > MIN_KM);
+  // Marked Sent in the app: off the card, whatever ERP still shows.
+  const sent = enough.filter((d) => cycles.get(d)!.some((c) => c.sent));
+  const live = enough.filter((d) => !sent.includes(d));
+  // FREE STOCK is not on the plant card.
+  const rows = live.filter((d) => !isFree(d));
 
-  const common = (d: RegisterDrum) => ({ party: d.party || NOT_LINKED, order: d.prodOrder.replace(/\s*,\s*/g, ", ") || "–", core: sizeTag(d.coreItem) || d.coreItem, drum: d.drumNo, size: d.drumSize.replace(/^PROCESS DRUM\s*/i, "") || "–", km: km(d.lengthM) });
-  // Rule 6: section 1 = Hot Set passed (latest cycle), oldest pass first; section 2 = the rest.
-  const s1Rows = rows.filter((d) => state(d)?.passedAt).sort((a, b) => time(state(a)!.passedAt) - time(state(b)!.passedAt));
-  const s2Rows = rows.filter((d) => !state(d)?.passedAt).sort((a, b) => rank(state(a)?.status ?? "") - rank(state(b)?.status ?? "") || time(a.madeOn) - time(b.madeOn));
-  const waitH = (d: RegisterDrum) => Math.floor((now.getTime() - time(state(d)!.passedAt)) / 3_600_000);
+  const common = (d: StockDrum) => ({ party: d.party || TO_CONFIRM, order: d.prodOrder.replace(/\s*,\s*/g, ", ") || TO_CONFIRM, core: sizeTag(d.itemName) || d.itemName, drum: last(d)?.drumNo ?? d.drumNo, size: d.drumSize.replace(/^PROCESS DRUM\s*/i, "") || "–", km: km(last(d)?.km ?? d.km) });
+  // Section 1 = Hot Set passed (latest cycle), oldest pass first; section 2 = the rest, first cured first, drums still in curing last.
+  const s1Rows = rows.filter((d) => last(d)?.passedAt).sort((a, b) => time(last(a)!.passedAt) - time(last(b)!.passedAt));
+  const endOf = (d: StockDrum) => last(d)?.end?.getTime() ?? Infinity;
+  const s2Rows = rows.filter((d) => !last(d)?.passedAt).sort((a, b) => (endOf(a) === endOf(b) ? time(last(a)?.start ?? a.madeOn) - time(last(b)?.start ?? b.madeOn) : endOf(a) - endOf(b)));
+  // ERP stock whose drum the Curing Log shows as sent: the km is at Kharagpur but no drum is found. One line per item, for Kuntal.
+  const lost = [...new Set(sent.map((d) => d.itemCode))].map((code) => ({ code, of: sent.filter((d) => d.itemCode === code) }));
+  const waitH = (d: StockDrum) => Math.floor((now.getTime() - time(last(d)!.passedAt)) / 3_600_000);
 
-  // Rule 10: data problems, for the MD only.
+  // Data problems, for the MD only.
   for (const d of s1Rows) if (waitH(d) > 24) notes.push(`Passed ${waitH(d)} h ago and not sent: ${name(d)}.`);
-  const sentInStock = input.register.filter((d) => !d.consumed && state(d)?.sent);
-  if (sentInStock.length) notes.push(`Marked Sent in the app, but not Consumed in the register (left off the card): ${sentInStock.map(name).join("; ")}.`);
-  for (const no of new Set(live.map((d) => d.drumNo))) {
-    const same = live.filter((d) => d.drumNo === no);
-    if (same.length > 1) notes.push(`Drum number ${no} is on ${same.length} drums that are not Consumed: Grid IDs ${same.map((d) => d.gridEntryId).join(", ")}.`);
+  if (sent.length) notes.push(`Marked Sent in the app, but still in ERP stock at Kharagpur (on the card as "to be confirmed by Kuntal"): ${sent.map(name).join("; ")}.`);
+  for (const no of new Set(live.map((d) => drumKey(d.drumNo)))) {
+    const same = live.filter((d) => drumKey(d.drumNo) === no);
+    if (same.length > 1) notes.push(`Drum number ${no} is on ${same.length} drums in ERP stock at Kharagpur: ${same.map(name).join("; ")}.`);
   }
+  const noParty = rows.filter((d) => !d.party);
+  if (noParty.length) notes.push(`Party and production order not known (no dashboard drum, and the item has no single open Kharagpur order in ERP): ${noParty.map(name).join("; ")}.`);
+  const ageH = Math.floor((now.getTime() - input.dataTime.getTime()) / 3_600_000);
+  if (ageH >= 3) notes.push(`The ERP stock on this card is ${ageH} h old: the hourly feed from the factory did not arrive.`);
 
-  const s1M = sum(s1Rows);
-  const s2M = sum(s2Rows) + toConfirm.reduce((s, u) => s + u.m, 0);
+  const s1Km = sum(s1Rows);
+  // Section 2 total = ERP stock, "to be confirmed" lines included.
+  const s2Km = sum(s2Rows) + sum(sent);
   const stamp = (d: Date) => `${fmtDateOnly(istDate(d))} ${fmtDateTime(d).slice(7)}`;
   return {
     cardDate: fmtDateOnly(today),
     rev,
     generatedAt: stamp(now),
     dataTime: stamp(input.dataTime),
-    erpChecked: !!input.erp,
-    lorry: `Lorry to place today: ${s1Rows.length ? "YES" : "NONE"} · ${drums(s1Rows.length)} · ${kmOf(s1M)} core km`,
+    lorry: s1Rows.length ? `Lorry to place today: YES · ${drums(s1Rows.length)} · ${km(s1Km)} core km` : `Lorry to place today: NONE${s2Km > 0 ? ` · ${km(s2Km)} core km is at Kharagpur, but no drum has passed the hot set test yet` : ""}`,
     lorryFlag: s1Rows.length ? "YES" : "NO",
-    s1: s1Rows.map((d, i) => ({ i: i + 1, ...common(d), passed: fmtDateTime(state(d)!.passedAt), wait: String(waitH(d)) })),
+    s1: s1Rows.map((d, i) => ({ i: i + 1, ...common(d), passed: fmtDateTime(last(d)!.passedAt), wait: String(waitH(d)) })),
     s1Drums: s1Rows.length,
-    s1Km: kmOf(s1M),
-    s1M,
+    s1Km: km(s1Km),
+    s1M: Math.round(s1Km * 1000),
     s2: [
-      ...s2Rows.map((d) => {
-        const s = state(d);
-        return { ...common(d), made: d.madeOn ? fmtDateOnly(d.madeOn).slice(0, 6) : "–", status: s?.statusLabel ?? "Made", orange: ORANGE.has(s?.status ?? ""), start: fmtDateTime(s?.curingStart), ready: fmtDateTime(s?.expectedReady) };
+      ...s2Rows.map((d, i) => {
+        const c = last(d);
+        // Made on = the day curing started (the Curing Log's date); the ERP production date only when the drum is not in curing yet.
+        const made = c ? fmtDateTime(c.start).slice(0, 6) : d.madeOn ? fmtDateOnly(d.madeOn).slice(0, 6) : "–";
+        const status = !c ? "Made" : c.status === "IN_CURING" ? `In curing since ${fmtDateTime(c.start)} · then hot set test` : CURED.has(c.status) && c.end ? `Cured ${fmtDateTime(c.end)} · hot set test pending` : c.statusLabel;
+        return { i: i + 1, ...common(d), made, status, orange: ORANGE.has(c?.status ?? ""), start: fmtDateTime(c?.start), ready: fmtDateTime(c?.expectedReady) };
       }),
-      // Rule 5: ERP stock with no register drum. The party and order are those of the item's latest register drum; drums are not guessed.
-      ...toConfirm.map((u) => ({ party: u.like?.party || TO_CONFIRM, order: u.like?.prodOrder || TO_CONFIRM, core: sizeTag(u.coreItem) || u.coreItem, drum: "–", size: "–", km: kmOf(u.m), made: "–", status: BY_KUNTAL, orange: true, start: "–", ready: "–" })),
-    ].map((r, i) => ({ i: i + 1, ...r })),
+      ...lost.map((l, i) => ({ i: s2Rows.length + i + 1, party: `Order to be confirmed (item ${l.code})`, order: TO_CONFIRM, core: sizeTag(l.of[0].itemName) || l.of[0].itemName, drum: "to be confirmed by Kuntal", size: "–", km: km(sum(l.of)), made: "–", status: `ERP shows ${sum(l.of).toFixed(2)} km at Kharagpur; no drum found`, orange: false, start: "–", ready: "–" })),
+    ],
     s2Drums: s2Rows.length,
-    s2ToConfirm: toConfirm.length,
-    s2Km: kmOf(s2M),
-    s2M,
+    s2Lines: lost.length,
+    s2Km: km(s2Km),
+    s2M: Math.round(s2Km * 1000),
+    toConfirm: noParty.length,
     notes,
-    free,
+    free: live.filter(isFree).map((d) => `${name(d)} · ${last(d)?.statusLabel ?? "Made"}`),
   };
 }
 export type CardModel = ReturnType<typeof cardModel>;
@@ -165,6 +128,9 @@ export function istDate(d: Date) {
 /** "KGP_HT_Core_Transfer_Card_V08Dec-R1.pdf". `cardDate` is "08-Dec-26". */
 export const cardFileName = (m: Pick<CardModel, "cardDate" | "rev">) => `KGP_HT_Core_Transfer_Card_V${m.cardDate.slice(0, 6).replace("-", "")}-R${m.rev}.pdf`;
 
+/** "6 drums + 1 line to be confirmed". */
+export const s2Count = (m: Pick<CardModel, "s2Drums" | "s2Lines">) => `${drums(m.s2Drums)}${m.s2Lines ? ` + ${m.s2Lines} line${m.s2Lines === 1 ? "" : "s"} to be confirmed` : ""}`;
+
 const version = (m: CardModel) => `VERSION ${m.cardDate} / Rev ${m.rev}`;
 
 /** Mail to the plant: what to transfer, the lorry, what comes next, and each person's action. */
@@ -173,8 +139,8 @@ export function cardMail(m: CardModel) {
     subject: `KGP HT Core Transfer Card – ${version(m)}`,
     text: [
       `Transfer today: ${drums(m.s1Drums)} · ${m.s1Km} core km. Lorry to place today: ${m.lorryFlag}.`,
-      `Next after curing: ${drums(m.s2Drums)} · ${m.s2Km} core km.${m.s2ToConfirm ? ` ${BY_KUNTAL} for ${m.s2ToConfirm} of the lines.` : ""}`,
-      `Nilanjana: ${m.s1Drums ? "place the lorry" : "no lorry today"}. Kuntal: curing and hot set of the section 2 drums. Mukesh and Devika: loading and ERP entry. Shambhu and Jayanta: priority.`,
+      `Next after curing: ${s2Count(m)} · ${m.s2Km} core km.`,
+      `Nilanjana: ${m.s1Drums ? "place the lorry" : "no lorry today"}. Kuntal: curing and hot set of the section 2 drums${m.toConfirm ? `, and party and order of the ${drums(m.toConfirm)} marked "${TO_CONFIRM}"` : ""}${m.s2Lines ? ", and the drum and order of the stock with no drum found" : ""}. Mukesh and Devika: loading and ERP entry. Shambhu and Jayanta: priority.`,
       "Deepak Goel",
     ].join("\n"),
   };

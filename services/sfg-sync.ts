@@ -5,6 +5,7 @@
  * (docs/scheduler/curing-job.sh).
  * The same call brings "grid": id, date and uploaded_time of the SFG API table grid_production (Work-on-Grid
  * production entries). A drum's numeric Grid entry ID is that row's id; its uploaded time is the drum's unload time.
+ * And "stock": the ERP stock report rows of the Sioplas 4 WIP godown, kept as the latest stock at Kharagpur for the transfer card.
  * shortcut: a voucher line deleted in the ERP stays here; compare against the feed's date window if that matters.
  */
 import { prisma } from "@/lib/prisma";
@@ -59,6 +60,41 @@ export function gridTimes(raw: unknown[]) {
   return times;
 }
 
+/** Settings key of the latest ERP stock at Kharagpur: { at, rows }. The transfer card reads it (services/transfer-card.ts). */
+export const KGP_STOCK_KEY = "feed.kgpStock";
+export type KgpStockRow = { itemCode: string; itemName: string; batchNo: string; km: number; prodDate: string };
+export type KgpOrder = { itemCode: string; order: string; party: string };
+
+/**
+ * The open HT core orders made at Kharagpur (MD's mapping, 09-Dec-2026): production-order rows (oracle_prod_ord_ag_open_mc)
+ * whose stage line in input_api (line_id = PORD_NO||MC_NO||SFG_BOM||SFG_CODE) has a Kharagpur HOD and is not marked done.
+ * The transfer card prints an item's order only when exactly one is left; a done line is how P126Y-00625 drops out for MS0700240.
+ */
+export function kgpOrders(orders: unknown[], lines: unknown[]): KgpOrder[] {
+  const open = new Set(
+    lines.map((x) => (x ?? {}) as Record<string, unknown>).filter((l) => /^(kamalesh|mukesh sharma)/i.test(str(l.hod)) && str(l.done) !== "1").map((l) => str(l.line_id)),
+  );
+  const out = new Map<string, KgpOrder>();
+  for (const x of orders) {
+    const r = (x ?? {}) as Record<string, unknown>;
+    if (open.has([r.PORD_NO, r.MC_NO, r.SFG_BOM, r.SFG_CODE].map(str).join("||"))) out.set(`${str(r.SFG_CODE)}|${str(r.PORD_NO)}`, { itemCode: str(r.SFG_CODE), order: str(r.PORD_NO), party: str(r.ACC_NAME) });
+  }
+  return [...out.values()];
+}
+
+/** ERP stock report rows (SFG API table oracle_894e5742) → what stands in the Sioplas 4 WIP godown, by drum, in km. */
+export function kgpStock(raw: unknown[]): KgpStockRow[] {
+  const out: KgpStockRow[] = [];
+  for (const x of raw) {
+    const r = (x ?? {}) as Record<string, unknown>;
+    const km = Number(str(r.YRCLQTY_ENGINE));
+    // UM KM: the godown also holds compound and masterbatch, in kg.
+    if (str(r.GODOWN_CODE) !== "G0399" || str(r.UM) !== "KM" || !(km > 0) || !str(r.ITEM_CODE)) continue;
+    out.push({ itemCode: str(r.ITEM_CODE), itemName: str(r.ITEM_NAME), batchNo: str(r.BATCHNO), km, prodDate: str(r.PROD_DATE).slice(0, 10) });
+  }
+  return out;
+}
+
 export async function sfgSync(body: unknown): Promise<JobResult> {
   const raw = (body as { rows?: unknown } | null)?.rows;
   if (!Array.isArray(raw)) throw new Error('Body must be { "rows": [ … ] }');
@@ -66,6 +102,16 @@ export async function sfgSync(body: unknown): Promise<JobResult> {
   // Optional: a scheduler script from before the Grid times sends only "rows".
   const grid = (body as { grid?: unknown }).grid;
   const times = gridTimes(Array.isArray(grid) ? grid : []);
+  // "stock" is sent only when the ERP stock report answered, so an empty list means no stock, not no answer.
+  // shortcut: the latest stock is one settings row, no history; give it a table if the card ever needs yesterday's stock.
+  const stock = (body as { stock?: unknown }).stock;
+  const stockRows = Array.isArray(stock) ? kgpStock(stock) : null;
+  const { orders, lines } = body as { orders?: unknown; lines?: unknown };
+  if (stockRows) {
+    // No order tables in this run = no orders: the card then says "to confirm" rather than print a stale order.
+    const value = { at: new Date().toISOString(), rows: stockRows, orders: Array.isArray(orders) && Array.isArray(lines) ? kgpOrders(orders, lines) : [] };
+    await prisma.setting.upsert({ where: { key: KGP_STOCK_KEY }, update: { value, updatedBy: "job:SFG" }, create: { key: KGP_STOCK_KEY, value, description: "ERP stock in the Sioplas 4 WIP godown at Kharagpur, by drum (written by the hourly SFG job)", updatedBy: "job:SFG" } });
+  }
 
   const existing = await prisma.sfgProduction.findMany({ where: { vrNo: { in: [...new Set(rows.map((r) => r.vrNo))] } } });
   const old = new Map(existing.map((e) => [`${e.vrNo}|${e.slNo}`, e]));
@@ -112,6 +158,6 @@ export async function sfgSync(body: unknown): Promise<JobResult> {
     rowsRead: raw.length,
     rowsChanged: inserted + updated + timeFilled,
     alerts,
-    details: { inserted, updated, timeFilled, gridRows: times.size, unchanged: rows.length - fresh.length - updated, notSioplasProduction: raw.length - rows.length - rejected.length, rejected: rejected.slice(0, 200), rejectedCount: rejected.length },
+    details: { inserted, updated, timeFilled, gridRows: times.size, stockRows: stockRows?.length ?? null, unchanged: rows.length - fresh.length - updated, notSioplasProduction: raw.length - rows.length - rejected.length, rejected: rejected.slice(0, 200), rejectedCount: rejected.length },
   };
 }

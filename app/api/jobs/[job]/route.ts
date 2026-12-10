@@ -38,6 +38,7 @@
 // oracle_itx_recent to /api/jobs/sfg as { "rows": [ … ] }; services/sfg-sync.ts keeps the Sioplas drum receipts.
 // The same body may carry "grid": [ { "id", "date", "uploaded_time" } ] from the table grid_production: the
 // uploaded time of a Work-on-Grid entry is the unload time of the drum with that Grid entry ID.
+// And "stock": [ … ] rows of the ERP stock report (oracle_894e5742) for godown G0399: the latest stock at Kharagpur, read by the transfer card.
 //
 // KGP HT Core Transfer Card – the scheduler POSTs /api/jobs/card every 10 minutes; the card is made once a day, on the
 // first call at or after settings card.runAt (08:41 IST; the 10-minute check makes that 08:50). Every other call is a quick "skipped" (services/transfer-card.ts).

@@ -1,20 +1,24 @@
 ## KGP HT Core Transfer Card – data sources
 
-**HT Core Transfer Card sources changed 09-Dec-2026 (fix spec of that day): the Drum Register and the dashboard's own curing data.**
+**HT Core Transfer Card sources changed 09-Dec-2026: ERP stock at Kharagpur and the dashboard's own curing data.**
+The Drum Register stopped on 28-Nov-2026, so a card read from it was empty while 31 core km stood at Kharagpur.
 Do not change any source without the MD's OK.
 
 | # | Source | Used for |
 |---|---|---|
-| S1 | Google Sheet "Sioplas Drum Stock & Curing" › Drum Register (rows of Sioplas 4 whose item holds "CORE INSULATED") | Which drums exist (Grid entry ID), party, prod order, core, drum no and size, length, Stock status as it is now |
-| S2 | The dashboard's database, joined on the Grid entry ID | Sent mark, Hot Set result and time, curing start, expected ready |
-| S3 | ERP stock at Kharagpur (old scheduler rule: made − ILTI issued from the WIP godown) | **Not connected**: `erpKharagpurStock()` in `services/transfer-card.ts` is a stub, so the register's Stock status decides. Its comment says which SFG API tables can and cannot feed it |
+| S1 | ERP stock report, godown G0399 "SIOPLAS-4 KGP WIP", items holding "CORE INSULATED" (SFG API table `oracle_894e5742`; the hourly scheduler job posts it and the latest is kept in the settings row `feed.kgpStock`) | Which drums stand at Kharagpur now, and the core km of each item (the section total) |
+| S2 | The dashboard's Curing Log, matched by drum no among the rows started on or after the drum's production date | What is printed for the drum: drum no, length, made on (curing start day), status with curing end, Sent mark, Hot Set result, expected ready |
+| S3 | The dashboard's drum with the same ERP voucher (Grid entry ID), when the Drum Register has it | Party, prod order, drum size |
+| S4 | ERP production orders (`oracle_prod_ord_ag_open_mc`) with the stage lines of the Kharagpur HODs (`input_api`, Kamalesh Sharma / Mukesh Sharma, not marked done); posted by the same hourly job (MD's mapping mail, 09-Dec-2026) | Party and prod order when S3 has none, only if the item has exactly one such open order; otherwise "to confirm" |
 
-- A drum is its Grid entry ID. The drum number is only a label: process drum numbers are used again.
-- A drum is off the card when the register says Consumed or the app has it as Sent (and, once S3 is connected, when ERP shows it transferred).
+- A drum is its ERP stock line (item, drum no, production date). The drum number is only a label: process drum numbers are used again.
+- A drum is off the card when it is no longer in ERP stock at Kharagpur. ERP stock whose drum the app has as Sent is one line per item: "to be confirmed by Kuntal · ERP shows x km at Kharagpur; no drum found".
+- Section 2 is in order of curing end, drums still in curing last. The card must match the MD's own card of 09-Dec-26 Rev 2 (the test in `lib/transfer-card.test.ts`).
+- No Grid table (`grid_production`, `transfer`, `store_issue`, `breakdown`, `workongrid_data`) is read for the card: standing MD rule.
+- An item with 0.2 core km or less at Kharagpur is left off.
 - FREE STOCK lines and data problems go in a separate mail to the MD (`card.cc`), never on the card.
-- The register is read at the start of every card run (the daily run and every "Generate now"), read only. The code is `services/transfer-card.ts` (reading) and `lib/transfer-card.ts` (rules).
-- Run time and mail list are rows in the `settings` table (`card.*`). `card.cutoffDate` and `card.productPattern` are no longer read.
-- The app's Google account (`GOOGLE_TOKEN_JSON`) must be a Viewer on the drum sheet.
+- Until the first stock feed has arrived the daily run waits; "Generate now" reports the error. A stock older than 3 h is said in the note to the MD.
+- The code is `services/transfer-card.ts` (reading) and `lib/transfer-card.ts` (rules). Run time and mail list are rows in the `settings` table (`card.*`).
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
