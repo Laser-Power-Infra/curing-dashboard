@@ -35,7 +35,7 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-Run the tests with `npm test` (vitest).
+Run the tests with `npm test` (vitest) and the linter with `npm run lint`.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
