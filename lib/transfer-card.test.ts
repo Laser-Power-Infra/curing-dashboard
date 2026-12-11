@@ -1,86 +1,129 @@
 import { expect, test } from "vitest";
-import { cardMail, cardModel, cardNote, km, s2Count, type CuringRow, type StockDrum } from "./transfer-card";
+import { toRecords } from "@/services/sheet-import";
+import { cardFileName, cardMail, cardModel, hotSetRows, km, logRows, type CardInput } from "./transfer-card";
 
+// The Curing Log as it stood on 08-Dec-26 15:00 IST (the MD's acceptance sample, guide v2 §4.10), cells as the sheet shows them.
+const HEAD = ["Lot No", "Core Production Date", "Product", "Voltage (auto)", "Type N/IS (auto)", "Core Drum No", "Length (m)", "Insulation Thickness (mm) (auto)", "XLPE Compound", "Chamber / Tank", "Curing Type (auto)", "Curing Start Date", "Curing Start Time", "Curing End Date", "Curing End Time", "Planned Curing Hrs (auto)", "Actual Curing Hrs (auto)", "Hours Deviation (auto)", "Time Check (auto)", "Visual Check", "Test Due (auto)", "Test Result (auto)", "Sent Date", "Lot Status (auto)", "Remarks", "MD Remarks"];
+const row = (lot: string, made: string, product: string, drum: string, m: string, start: [string, string], due: string, sent: string, status: string) => {
+  const r = Array<string>(HEAD.length).fill("");
+  [r[0], r[1], r[2], r[5], r[6], r[11], r[12], r[20], r[22], r[23]] = [lot, made, product, drum, m, start[0], start[1], due, sent, status];
+  return r;
+};
+const IS11 = "3C X 300 SQMM 11KV (IS)";
+const LOG = [
+  HEAD,
+  row("470", "15-Nov-26", IS11, "912", "4060", ["15-Nov-26", "9:19 pm"], "No recipe", "19-Nov-26", "Sent"), // drum no reused later
+  row("446", "30-Oct-26", "100 SQMM 11KV (IS)", "1213", "5080", ["30-Oct-26", "2:50 am"], "31-Oct-26 03:50", "", "Failed – hold / re-cure"), // covered conductor: not HT core
+  row("499", "01-Dec-26", "3C X 300 SQMM 33KV (IS)", "906", "2525", ["02-Dec-26", "1:00 am"], "No recipe", "05-Dec-26", "Sent"),
+  row("506", "04-Dec-26", IS11, "914", "3535", ["04-Dec-26", "5:10 pm"], "07-Dec-26 09:45", "", "Failed – hold / re-cure"),
+  row("507", "04-Dec-26", IS11, "886", "3505", ["04-Dec-26", "6:20 pm"], "07-Dec-26 11:02", "", "Failed – hold / re-cure"),
+  row("508", "05-Dec-26", "3C X 300 SQMM 11KV (N)", "711", "4040", ["05-Dec-26", "1:50 am"], "06-Dec-26 12:39", "", "Failed – hold / re-cure"),
+  row("509", "05-Dec-26", "3C X 300 SQMM 11KV (N)", "908", "3880", ["05-Dec-26", "6:10 am"], "06-Dec-26 14:57", "", "Passed – ready to send"),
+  row("510", "05-Dec-26", IS11, "912", "4036", ["05-Dec-26", "7:18 am"], "07-Dec-26 19:27", "", "Failed – hold / re-cure"),
+  row("511", "06-Dec-26", IS11, "880", "5050", ["06-Dec-26", "11:00 pm"], "09-Dec-26 16:49", "", "Awaiting test"),
+  row("512", "06-Dec-26", IS11, "879", "5050", ["06-Dec-26", "11:31 pm"], "09-Dec-26 21:05", "", "Awaiting test"),
+  row("513", "06-Dec-26", IS11, "904", "5075", ["06-Dec-26", "11:51 am"], "09-Dec-26 17:26", "", "Awaiting test"),
+  row("514", "07-Dec-26", IS11, "889", "5050", ["07-Dec-26", "1:08 pm"], "10-Dec-26 05:18", "", "Awaiting test"),
+  row("515", "07-Dec-26", IS11, "883", "5050", ["07-Dec-26", "3:10 pm"], "10-Dec-26 06:33", "", "Awaiting test"),
+  row("516", "08-Dec-26", IS11, "907", "5050", ["08-Dec-26", "3:09 am"], "10-Dec-26 15:47", "", "Awaiting test"),
+  row("517", "08-Dec-26", IS11, "878", "5030", ["08-Dec-26", "11:54 am"], "", "", "In curing"),
+];
+const sample = (date: string, lot: string, drum: string, result: string) => {
+  const r = Array<string>(17).fill("");
+  [r[0], r[1], r[2], r[16]] = [date, lot, drum, result];
+  return r;
+};
+const HOT = [
+  [" ", "Lot No", "Core Drum No", "Product (auto)", "Sample End", "Layer", "Test Type", "Tested By", "Load (gm)", "Hot Set Elongation (mm)", "Permanent Set (mm)", "Sample Cut / Broke", "Hot Set % – entered (Polypark / old data)", "Perm Set % – entered (Polypark / old data)", "Hot Set % (auto) – max 175", "Permanent Set % (auto) – max 15", "Result (auto)"],
+  sample("06-Dec-26", "509", "908", "Pass"),
+  sample("06-Dec-26", "509", "908", "Pass"),
+  sample("06-Dec-26", "510", "912", "Fail"),
+];
 const T = (s: string) => new Date(`${s}+05:30`);
-const D = (s: string) => new Date(`${s}T00:00:00Z`);
-const now = T("2026-12-09T15:00");
-const CPDL = "300 SQ. MM. CORE INSULATED 11kv (SIO) (IS/CPDL)";
-const drum = (drumNo: string, made: string, kmQty: number, x: Partial<StockDrum> = {}): StockDrum => ({ itemCode: "MS0700240", itemName: CPDL, drumNo, km: kmQty, madeOn: D(made), gridEntryId: null, party: "", prodOrder: "", drumSize: "", ...x });
-const row = (lotNo: string, drumNo: string, start: string, status: string, statusLabel: string, x: Partial<CuringRow> = {}): CuringRow => ({ lotNo, drumNo, km: null, start: T(start), end: null, sent: status === "SENT", passedAt: null, status, statusLabel, expectedReady: null, ...x });
+const now = T("2026-12-08T15:00");
+const input = (log = LOG, parties = new Map<string, string>()): CardInput => ({
+  log: logRows(toRecords(log, "Core Drum No")),
+  hotSet: hotSetRows(toRecords(HOT, "Lot No")),
+  parties,
+  cutoffDate: new Date("2026-11-01T00:00:00Z"),
+  productPattern: "^\\s*[13]\\s*C\\s*X",
+  dataTime: T("2026-12-08T14:45"),
+});
 
-// ERP stock of the Sioplas 4 WIP godown and the Curing Log as they stood on 09-Dec-26; the MD's own Rev 2 of that day is the sample.
-const CP = { party: "CHANDIGARH POWER DISTRIBUTION LTD", prodOrder: "P126Y-00948" };
-const STOCK = [
-  drum("897TOP", "2026-12-08", 5.05, CP),
-  drum("883", "2026-12-07", 5.04, CP),
-  drum("889", "2026-12-07", 5.02, CP),
-  drum("907TOP", "2026-12-07", 5.05, CP),
-  drum("884", "2026-12-09", 5.05, CP),
-  drum("878", "2026-12-08", 5.05, CP),
-  drum("433BOT", "2026-12-01", 0.72, { itemCode: "MS0700176", itemName: "300 SQ. MM. CORE INSULATED 11kv (SIO) (IS)" }),
-];
-const CURING = [
-  // Older drums with the same numbers, sent long ago: they are not these drums.
-  row("491", "883", "2026-11-28T12:57", "SENT", "Sent"),
-  row("492", "907", "2026-11-28T18:09", "SENT", "Sent"),
-  row("504", "433", "2026-12-04T02:31", "SENT", "Sent"),
-  row("513", "889", "2026-12-07T13:08", "IN_CURING", "In curing"),
-  row("514", "889", "2026-12-07T13:08", "AWAITING_TEST", "Awaiting test", { km: 5.05, end: T("2026-12-08T01:18"), expectedReady: T("2026-12-10T05:08") }),
-  row("515", "883", "2026-12-07T15:10", "AWAITING_TEST", "Awaiting test", { km: 5.05, end: T("2026-12-08T02:33") }),
-  row("516", "907", "2026-12-08T03:09", "AWAITING_TEST", "Awaiting test", { km: 5.05, end: T("2026-12-08T11:47") }),
-  row("517", "878", "2026-12-08T11:54", "AWAITING_TEST", "Awaiting test", { km: 5.04, end: T("2026-12-08T22:24") }),
-  row("518", "897", "2026-12-09T00:10", "AWAITING_TEST", "Awaiting test", { km: 5.05, end: T("2026-12-09T08:53") }),
-  row("519", "884", "2026-12-09T09:16", "IN_CURING", "In curing", { km: 5.05 }),
-];
-const model = (stock: StockDrum[], curing: CuringRow[], dataTime = T("2026-12-09T14:30")) => cardModel({ stock, curing, dataTime }, now, 3);
-
-test("09-Dec-26 matches the MD's card: six drums by curing end with Curing Log number, length and dates, then the stock with no drum", () => {
-  const m = model(STOCK, CURING);
-  expect(m.s1).toEqual([]);
-  expect(m.s2.map((r) => `${r.drum} | ${r.km} | ${r.made} | ${r.status}`)).toEqual([
-    "889 | 5.1 | 07-Dec | Cured 08-Dec 01:18 · hot set test pending",
-    "883 | 5.1 | 07-Dec | Cured 08-Dec 02:33 · hot set test pending",
-    "907 | 5.1 | 08-Dec | Cured 08-Dec 11:47 · hot set test pending",
-    "878 | 5.0 | 08-Dec | Cured 08-Dec 22:24 · hot set test pending",
-    "897 | 5.1 | 09-Dec | Cured 09-Dec 08:53 · hot set test pending",
-    "884 | 5.1 | 09-Dec | In curing since 09-Dec 09:16 · then hot set test",
-    "to be confirmed by Kuntal | 0.7 | – | ERP shows 0.72 km at Kharagpur; no drum found",
+test("the MD's sample card of 08-Dec-26: section 1 = drum 908, 3.9 km; section 2 = 11 drums, 50.5 km", () => {
+  const m = cardModel(input(), now, 1);
+  expect(m.s1).toEqual([{ i: 1, party: "Party not linked", order: "–", core: "300 sq mm · 11 kV", drum: "908", lot: "509", km: "3.9", passed: "06-Dec", wait: "2" }]);
+  expect(m.lorry).toBe("Lorry to place today: YES · 1 drums · 3.9 core km");
+  expect(m.s2.map((r) => [r.drum, r.lot, r.km, r.made, r.status, r.orange, r.start, r.due])).toEqual([
+    ["914", "506", "3.5", "04-Dec", "Failed – hold / re-cure", true, "04-Dec 17:10", "–"],
+    ["886", "507", "3.5", "04-Dec", "Failed – hold / re-cure", true, "04-Dec 18:20", "–"],
+    ["711", "508", "4.0", "05-Dec", "Failed – hold / re-cure", true, "05-Dec 01:50", "–"],
+    ["912", "510", "4.0", "05-Dec", "Failed – hold / re-cure", true, "05-Dec 07:18", "–"],
+    ["904", "513", "5.1", "06-Dec", "Awaiting test", false, "06-Dec 11:51", "09-Dec 17:26"],
+    ["880", "511", "5.1", "06-Dec", "Awaiting test", false, "06-Dec 23:00", "09-Dec 16:49"],
+    ["879", "512", "5.1", "06-Dec", "Awaiting test", false, "06-Dec 23:31", "09-Dec 21:05"],
+    ["889", "514", "5.1", "07-Dec", "Awaiting test", false, "07-Dec 13:08", "10-Dec 05:18"],
+    ["883", "515", "5.1", "07-Dec", "Awaiting test", false, "07-Dec 15:10", "10-Dec 06:33"],
+    ["907", "516", "5.1", "08-Dec", "Awaiting test", false, "08-Dec 03:09", "10-Dec 15:47"],
+    ["878", "517", "5.0", "08-Dec", "In curing", false, "08-Dec 11:54", "–"],
   ]);
-  expect(m.s2[0]).toEqual({ i: 1, party: "CHANDIGARH POWER DISTRIBUTION LTD", order: "P126Y-00948", core: "300 sq mm · 11 kV", drum: "889", size: "–", km: "5.1", made: "07-Dec", status: "Cured 08-Dec 01:18 · hot set test pending", orange: false, start: "07-Dec 13:08", ready: "10-Dec 05:08" });
-  expect([m.s2[6].party, m.s2[6].order]).toEqual(["Order to be confirmed (item MS0700176)", "to confirm"]);
-  expect([m.lorry, s2Count(m), m.s2Km, m.s2M, m.toConfirm, m.dataTime]).toEqual(["Lorry to place today: NONE · 31.0 core km is at Kharagpur, but no drum has passed the hot set test yet", "6 drums + 1 line to be confirmed", "31.0", 30980, 0, "09-Dec-26 14:30"]);
-  expect(m.notes).toEqual(['Marked Sent in the app, but still in ERP stock at Kharagpur (on the card as "to be confirmed by Kuntal"): drum 433BOT (300 sq mm · 11 kV, made 01-Dec-26, 0.7 km).']);
-  expect(cardMail(m).text).toBe(
-    "Transfer today: 0 drums · 0.0 core km. Lorry to place today: NO.\nNext after curing: 6 drums + 1 line to be confirmed · 31.0 core km.\nNilanjana: no lorry today. Kuntal: curing and hot set of the section 2 drums, and the drum and order of the stock with no drum found. Mukesh and Devika: loading and ERP entry. Shambhu and Jayanta: priority.\nDeepak Goel",
-  );
+  expect([m.s2Drums, m.s2Km, m.s2M]).toEqual([11, "50.5", 50471]); // metres summed first, then rounded
+  expect([m.cardDate, m.generatedAt, m.dataTime]).toEqual(["08-Dec-26", "08-Dec-26 15:00", "08-Dec-26 14:45"]);
+  expect(cardFileName(m)).toBe("KGP_HT_Core_Transfer_Card_V08Dec-R1.pdf");
 });
 
-test("passed → section 1 with party, order and size from the dashboard's drum; FREE STOCK, small items and data problems stay off the card", () => {
-  const known = { gridEntryId: "PL26D-00199", party: "CHANDIGARH POWER DISTRIBUTION LTD", prodOrder: "P126Y-00948,P126Y-00949", drumSize: "PROCESS DRUM 2600x1350x1570" };
-  const m = model(
-    [
-      drum("883", "2026-12-07", 5.04, known),
-      drum("883", "2026-12-08", 2.5, { ...known, gridEntryId: "PL26D-00300" }), // the same number on a second drum
-      drum("887", "2026-12-08", 0.5, { party: "FREE STOCK" }),
-      drum("433BOT", "2026-12-01", 0.15, { itemCode: "MS0700176", itemName: "300 SQ. MM. CORE INSULATED 11kv (SIO) (IS)" }), // 0.2 km or less of the item
-    ],
-    [row("515", "883", "2026-12-07T15:10", "PASSED", "Passed – ready to send", { passedAt: T("2026-12-08T10:30") }), row("520", "887", "2026-12-08T20:00", "FAILED", "Failed")],
-    T("2026-12-09T08:30"),
-  );
-  // shortcut in the rule: both 883 drums share lot 515, because the older one is still in stock; the note below asks the MD to look.
-  expect(m.s1[0]).toEqual({ i: 1, party: "CHANDIGARH POWER DISTRIBUTION LTD", order: "P126Y-00948, P126Y-00949", core: "300 sq mm · 11 kV", drum: "883", size: "2600x1350x1570", km: "5.0", passed: "08-Dec 10:30", wait: "28" });
-  expect([m.s1Drums, m.s2Drums, m.toConfirm, m.lorryFlag]).toEqual([2, 0, 0, "YES"]);
-  expect(m.free).toEqual(["drum 887 (300 sq mm · 11 kV, made 08-Dec-26, 0.5 km, FREE STOCK) · Failed"]);
-  expect(m.notes.filter((n) => n.startsWith("Passed 28 h ago and not sent"))).toHaveLength(2);
-  expect(m.notes.some((n) => n.startsWith("Drum number 883 is on 2 drums in ERP stock at Kharagpur"))).toBe(true);
-  expect(m.notes.at(-1)).toBe("The ERP stock on this card is 6 h old: the hourly feed from the factory did not arrive.");
-  expect(cardMail(m).text.split("\n")[0]).toBe("Transfer today: 2 drums · 7.5 core km. Lorry to place today: YES.");
-  expect(cardNote(m)!.text.startsWith("FREE STOCK, not on the card:\n- drum 887")).toBe(true);
+test("09-Dec-26: section 2 as the MD wrote it in his mail of 10-Dec-26 – party from column AA, Curing Log length, date and drum no, Test due", () => {
+  const CPDL = "Chandigarh Power Distribution Ltd";
+  const r = (lot: string, made: string, drum: string, m: string, start: [string, string], due: string, sent: string, status: string, order: string) => [...row(lot, made, IS11, drum, m, start, due, sent, status), order];
+  const log = [
+    [...HEAD, "Prod Order"],
+    r("513", "06-Dec-26", "904", "5075", ["06-Dec-26", "11:51 am"], "09-Dec-26 17:26", "09-Dec-26", "Sent", "P126Y-00948"), // Sent Date filled → off the card
+    r("514", "07-Dec-26", "889", "5050", ["07-Dec-26", "1:08 pm"], "10-Dec-26 05:18", "", "Awaiting test", "P126Y-00948"),
+    r("515", "07-Dec-26", "883", "5050", ["07-Dec-26", "3:10 pm"], "10-Dec-26 06:33", "", "Awaiting test", "P126Y-00948"),
+    r("516", "08-Dec-26", "907", "5050", ["08-Dec-26", "3:09 am"], "10-Dec-26 15:47", "", "Awaiting test", "P126Y-00948"),
+    r("517", "08-Dec-26", "878", "5030", ["08-Dec-26", "11:54 am"], "11-Dec-26 02:24", "", "Awaiting test", "P126Y-00948"),
+    r("518", "09-Dec-26", "897", "5050", ["09-Dec-26", "12:10 am"], "11-Dec-26 12:53", "", "Awaiting test", "P126Y-00948"),
+    r("519", "09-Dec-26", "884", "5050", ["09-Dec-26", "9:16 am"], "", "", "In curing", ""),
+  ];
+  const m = cardModel(input(log, new Map([["P126Y-00948", CPDL]])), T("2026-12-09T15:00"), 3);
+  expect(m.s2.map((x) => [x.party, x.core, x.drum, x.lot, x.km, x.made, x.status, x.start, x.due])).toEqual([
+    [CPDL, "300 sq mm · 11 kV", "889", "514", "5.1", "07-Dec", "Awaiting test", "07-Dec 13:08", "10-Dec 05:18"],
+    [CPDL, "300 sq mm · 11 kV", "883", "515", "5.1", "07-Dec", "Awaiting test", "07-Dec 15:10", "10-Dec 06:33"],
+    [CPDL, "300 sq mm · 11 kV", "907", "516", "5.1", "08-Dec", "Awaiting test", "08-Dec 03:09", "10-Dec 15:47"],
+    [CPDL, "300 sq mm · 11 kV", "878", "517", "5.0", "08-Dec", "Awaiting test", "08-Dec 11:54", "11-Dec 02:24"],
+    [CPDL, "300 sq mm · 11 kV", "897", "518", "5.1", "09-Dec", "Awaiting test", "09-Dec 00:10", "11-Dec 12:53"],
+    ["Party not linked", "300 sq mm · 11 kV", "884", "519", "5.1", "09-Dec", "In curing", "09-Dec 09:16", "–"],
+  ]);
+  expect([m.s1, m.s2Drums, m.s2Km, m.lorry]).toEqual([[], 6, "30.3", "Lorry to place today: NONE · 0 drums · 0.0 core km"]);
 });
 
-test("km – one decimal, half up; 1 drum is singular", () => {
-  expect([km(5.05), km(2.525), km(0)]).toEqual(["5.1", "2.5", "0.0"]);
-  const m = model([drum("884", "2026-12-09", 5.05)], [row("519", "884", "2026-12-09T09:16", "PASSED", "Passed – ready to send", { passedAt: T("2026-12-09T14:00") })]);
-  expect(m.lorry).toBe("Lorry to place today: YES · 1 drum · 5.1 core km");
-  expect(cardNote(model([drum("884", "2026-12-09", 5.05, { party: "X" })], []))).toBeNull();
+test("party: from the prod order; an order the HT core sheet does not have says so", () => {
+  const withOrder = (order: string) => [[...HEAD, "Prod Order"], [...row("509", "05-Dec-26", IS11, "908", "3880", ["05-Dec-26", "6:10 am"], "", "", "Passed – ready to send"), order]];
+  const parties = new Map([["P126Y-00993", "JAKSON LIMITED"]]);
+  expect(cardModel(input(withOrder("P126Y-00993"), parties), now, 1).s1[0]).toMatchObject({ party: "JAKSON LIMITED", order: "P126Y-00993" });
+  expect(cardModel(input(withOrder("P126Y-1"), parties), now, 1).s1[0]).toMatchObject({ party: "Order not in HT core sheet", order: "P126Y-1" });
+});
+
+test("one row per drum: the highest lot wins; no pass sample → to confirm, sorted last", () => {
+  const log = [
+    HEAD,
+    row("520", "08-Dec-26", IS11, "900", "", ["", ""], "", "", "Passed – ready to send"),
+    row("327-1", "02-Nov-26", IS11, "908", "1000", ["02-Nov-26", "1:00 am"], "", "", "Failed – hold / re-cure"),
+    row("509", "05-Dec-26", IS11, "908", "3880", ["05-Dec-26", "6:10 am"], "", "", "Passed – ready to send"),
+    row("300", "31-Oct-26", IS11, "777", "1000", ["31-Oct-26", "1:00 am"], "", "", "Awaiting test"), // made before the cut-off date
+  ];
+  const m = cardModel(input(log), now, 2);
+  expect(m.s1.map((r) => [r.drum, r.lot, r.km, r.passed, r.wait])).toEqual([["908", "509", "3.9", "06-Dec", "2"], ["900", "520", "to confirm", "to confirm", "–"]]);
+  expect(m.s2).toEqual([]);
+  expect(m.s1Km).toBe("3.9"); // a length "to confirm" is not counted
+});
+
+test("no drums to send: NONE, and the mail still goes with the values", () => {
+  const m = cardModel(input([HEAD]), now, 2);
+  expect(m.lorry).toBe("Lorry to place today: NONE · 0 drums · 0.0 core km");
+  expect(cardMail(m)).toEqual({
+    subject: "KGP HT Core Transfer Card – VERSION 08-Dec-26 / Rev 2",
+    text: "Transfer today: 0 drums · 0.0 core km\nLorry to place today: NONE\nNext to transfer: 0 drums · 0.0 core km\nDeepak Goel",
+  });
+  expect(km(5050)).toBe("5.1"); // round half up
 });

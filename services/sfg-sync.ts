@@ -5,7 +5,7 @@
  * (docs/scheduler/curing-job.sh).
  * The same call brings "grid": id, date and uploaded_time of the SFG API table grid_production (Work-on-Grid
  * production entries). A drum's numeric Grid entry ID is that row's id; its uploaded time is the drum's unload time.
- * And "stock": the ERP stock report rows of the Sioplas 4 WIP godown, kept as the latest stock at Kharagpur for the transfer card.
+ * And "stock": the ERP stock report rows of the Sioplas 4 WIP godown, kept as the latest stock at Kharagpur for the ERP check panel on /transfer-card (never on the card).
  * shortcut: a voucher line deleted in the ERP stays here; compare against the feed's date window if that matters.
  */
 import { prisma } from "@/lib/prisma";
@@ -60,7 +60,7 @@ export function gridTimes(raw: unknown[]) {
   return times;
 }
 
-/** Settings key of the latest ERP stock at Kharagpur: { at, rows }. The transfer card reads it (services/transfer-card.ts). */
+/** Settings key of the latest ERP stock at Kharagpur: { at, rows }. The /transfer-card page's ERP check panel reads it; the card itself does not (MD guide v2). */
 export const KGP_STOCK_KEY = "feed.kgpStock";
 export type KgpStockRow = { itemCode: string; itemName: string; batchNo: string; km: number; prodDate: string };
 export type KgpOrder = { itemCode: string; order: string; party: string };
@@ -68,7 +68,7 @@ export type KgpOrder = { itemCode: string; order: string; party: string };
 /**
  * The open HT core orders made at Kharagpur (MD's mapping, 09-Dec-2026): production-order rows (oracle_prod_ord_ag_open_mc)
  * whose stage line in input_api (line_id = PORD_NO||MC_NO||SFG_BOM||SFG_CODE) has a Kharagpur HOD and is not marked done.
- * The transfer card prints an item's order only when exactly one is left; a done line is how P126Y-00625 drops out for MS0700240.
+ * Not read by anything since the card went back to MD guide v2 (11-Dec-2026); a done line is how P126Y-00625 drops out for MS0700240.
  */
 export function kgpOrders(orders: unknown[], lines: unknown[]): KgpOrder[] {
   const open = new Set(

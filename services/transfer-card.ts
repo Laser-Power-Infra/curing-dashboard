@@ -1,79 +1,56 @@
-// KGP HT Core Transfer Card – daily build: ERP stock at Kharagpur + the app's own curing data → fill → PDF → save → mail. Code only, no AI.
-// Sources (since 09-Dec-2026): what stands at Kharagpur is the ERP stock of the Sioplas 4 WIP godown, by drum – the hourly SFG job
-// stores the latest (services/sfg-sync.ts, settings row feed.kgpStock; Vercel cannot reach the factory API itself). The Curing Log
-// gives each drum's number, length, Sent mark, Hot Set result and curing times; party and order come from the dashboard's drum of
-// the same ERP voucher, else from the item's one open Kharagpur production order in ERP (stored with the stock). No Grid table is read.
-// Nothing is read from or written to a sheet here. Recipients and run time are rows in `settings` (card.*).
+// KGP HT Core Transfer Card – daily build: read the plant's sheets → fill → PDF → save → mail. Code only, no AI.
+// Sources (MD guide v2, changed 08-Dec-2026, approved by MD – do not change a source without the MD's OK):
+//   S1 Curing Sheet › Curing Log, S2 Curing Sheet › Hot Set Test, S3 HT Cable Core Stock – Daily › Today (prod order → party).
+// The app's own drum table and its Sent mark are not used: "sent" = Sent Date filled in the Curing Log.
+// Recipients, run time, cut-off date and product pattern are rows in `settings` (card.*).
 import { prisma } from "@/lib/prisma";
-import { parseDateOnly } from "@/lib/format";
-import { pick } from "@/lib/i18n/core";
-import { STATUS } from "@/components/ui";
-import { cardFileName, cardMail, cardModel, cardNote, istDate, type CardInput, type CardModel } from "@/lib/transfer-card";
-import { KGP_STOCK_KEY, type KgpOrder, type KgpStockRow } from "@/services/sfg-sync";
+import { istDayStart, parseDateOnly } from "@/lib/format";
+import { cardFileName, cardMail, cardModel, hotSetRows, istDate, logRows, type CardModel } from "@/lib/transfer-card";
+import { readTab } from "@/services/google-sheets";
+import { toRecords } from "@/services/sheet-import";
 import { renderCardPdf } from "@/services/transfer-card-pdf";
 import { sendMail } from "@/services/mail";
 import type { JobResult } from "@/services/jobs";
 
-export type CardSettings = { runAt: string; to: string[]; cc: string[] };
+const CURING_SHEET = process.env.CURING_SHEET_ID ?? "1GgRE8r_r75vQt4ZZlFMlPCDkkVf1DJZrlfosT0Mc_bI";
+const CORE_STOCK_SHEET = process.env.CORE_STOCK_SHEET_ID ?? "1KoWKT2_C6NWN7YB7wWmvezAbPQ1Sb82OCfHwxqsHvx0";
+
+/** `hold`: the card is mailed to the MD alone (card.cc), not to the plant, until the MD approves it (his mail of 10-Dec-2026). On unless the settings row card.hold is false. */
+export type CardSettings = { runAt: string; cutoffDate: string; productPattern: string; to: string[]; cc: string[]; hold: boolean };
+// HT core only ("1C X …", "3C X …"): covered conductor is out.
+const DEFAULTS: CardSettings = { runAt: "08:41", cutoffDate: "2026-11-01", productPattern: "^\\s*[13]\\s*C\\s*X", to: [], cc: [], hold: true };
 
 export async function cardSettings(): Promise<CardSettings> {
   const rows = await prisma.setting.findMany({ where: { key: { startsWith: "card." } } });
   const v = Object.fromEntries(rows.map((r) => [r.key.slice(5), r.value])) as Partial<CardSettings>;
   const list = (x: unknown) => (Array.isArray(x) ? x.map(String).filter(Boolean) : []);
-  return { runAt: String(v.runAt ?? "08:41"), to: list(v.to), cc: list(v.cc) };
+  return { runAt: String(v.runAt ?? DEFAULTS.runAt), cutoffDate: String(v.cutoffDate ?? DEFAULTS.cutoffDate), productPattern: String(v.productPattern ?? DEFAULTS.productPattern), to: list(v.to), cc: list(v.cc), hold: v.hold !== false };
 }
 
-/** The latest ERP stock rows (HT core only) joined to what the app knows. `stock` may be given (a preview); else the stored one is read. null = none stored yet. */
-export async function cardInput(given?: { at: string; rows: KgpStockRow[]; orders?: KgpOrder[] }): Promise<CardInput | null> {
-  const snap = given ?? ((await prisma.setting.findUnique({ where: { key: KGP_STOCK_KEY } }))?.value as { at?: string; rows?: KgpStockRow[]; orders?: KgpOrder[] } | undefined);
-  if (!snap?.at || !Array.isArray(snap.rows)) return null;
-  const rows = snap.rows.filter((r) => r.itemName.toUpperCase().includes("CORE INSULATED"));
-
-  // The ERP receipt of a stock drum (same item, drum no and day) is its voucher, and a dashboard drum's Grid entry ID.
-  const receipts = await prisma.sfgProduction.findMany({ where: { godownCode: "G0399", itemCode: { in: rows.map((r) => r.itemCode) }, batchNo: { in: rows.map((r) => r.batchNo) } }, select: { vrNo: true, itemCode: true, batchNo: true, vrDate: true } });
-  const voucher = (r: KgpStockRow) => receipts.find((x) => x.itemCode === r.itemCode && x.batchNo === r.batchNo && x.vrDate.toISOString().slice(0, 10) === r.prodDate)?.vrNo ?? null;
-  const known = new Map((await prisma.drum.findMany({ where: { gridEntryId: { in: receipts.map((x) => x.vrNo) } }, select: { gridEntryId: true, party: true, prodOrders: true, drumSize: true } })).map((d) => [d.gridEntryId, d]));
-  // One core item can belong to several orders: the order is printed only when one open Kharagpur order is left. Never a guess.
-  const only = (code: string) => {
-    const o = (snap.orders ?? []).filter((x) => x.itemCode === code);
-    return o.length === 1 ? o[0] : undefined;
-  };
-  const stock = rows.map((r) => {
-    const gridEntryId = voucher(r);
-    const d = gridEntryId ? known.get(gridEntryId) : undefined;
-    if (!d?.party) return { itemCode: r.itemCode, itemName: r.itemName, drumNo: r.batchNo, km: r.km, madeOn: parseDateOnly(r.prodDate), gridEntryId, party: only(r.itemCode)?.party ?? "", prodOrder: only(r.itemCode)?.order ?? "", drumSize: d?.drumSize ?? "" };
-    return { itemCode: r.itemCode, itemName: r.itemName, drumNo: r.batchNo, km: r.km, madeOn: parseDateOnly(r.prodDate), gridEntryId, party: d?.party ?? "", prodOrder: d?.prodOrders.join(", ") ?? "", drumSize: d?.drumSize ?? "" };
-  });
-
-  // Curing rows from two days before the oldest stock drum: the card matches them to the drums by drum no and time.
-  const oldest = Math.min(Date.now(), ...stock.map((d) => d.madeOn?.getTime() ?? Date.now()));
-  const logs = await prisma.curingLog.findMany({
-    where: { curingStartAt: { gte: new Date(oldest - 2 * 86_400_000) } },
-    select: { lotNo: true, coreDrumNo: true, lengthM: true, curingStartAt: true, curingEndAt: true, sentDate: true, testResult: true, lotStatus: true, testDueAt: true, createdAt: true, hotSetTests: { where: { result: "PASS" }, orderBy: { testedAt: "desc" }, take: 1, select: { testedAt: true } } },
-  });
-  const curing = logs.map((l) => {
-    const status = l.lotStatus ?? "IN_CURING";
-    return {
-      lotNo: l.lotNo,
-      drumNo: l.coreDrumNo,
-      km: l.lengthM == null ? null : Number(l.lengthM) / 1000,
-      start: l.curingStartAt,
-      end: l.curingEndAt,
-      sent: !!l.sentDate || status === "SENT",
-      passedAt: l.testResult === "PASS" ? (l.hotSetTests[0]?.testedAt ?? l.curingEndAt ?? l.createdAt) : null,
-      status,
-      statusLabel: pick(STATUS[status]?.label ?? status, "en"),
-      expectedReady: l.testDueAt,
-    };
-  });
-  return { stock, curing, dataTime: new Date(snap.at) };
+/** Prod order → party from the Today tab: rows from row 10 while column B is filled (A = MC no, B = prod order, D = party). */
+async function parties(): Promise<Map<string, string>> {
+  const rows = (await readTab(CORE_STOCK_SHEET, "Today")).slice(9);
+  const end = rows.findIndex((r) => !(r[1] ?? "").trim());
+  return new Map((end < 0 ? rows : rows.slice(0, end)).map((r) => [r[1].trim(), (r[3] ?? "").trim()]));
 }
 
-/** The card's rows as they stand at this moment. */
-export async function buildModel(now: Date, rev: number): Promise<CardModel> {
-  const input = await cardInput();
-  if (!input) throw new Error("ERP stock at Kharagpur has not been received yet (hourly SFG job)");
-  return cardModel(input, now, rev);
+/** The card's rows, read from the sheets at this moment and filled into the template's cells. */
+/** `given` = prod order → party, for scripts/preview-card.ts only; the card runs always read the sheet. */
+export async function buildModel(c: CardSettings, now: Date, rev: number, given?: Map<string, string>): Promise<CardModel> {
+  const cutoffDate = parseDateOnly(c.cutoffDate);
+  if (!cutoffDate) throw new Error(`Setting card.cutoffDate "${c.cutoffDate}" is not a date (YYYY-MM-DD)`);
+  const [log, hotSet] = await Promise.all([readTab(CURING_SHEET, "Curing Log"), readTab(CURING_SHEET, "Hot Set Test")]);
+  const recs = toRecords(log, "Core Drum No");
+  // The tabs are read by column heading. A renamed heading (or a wrong pattern) would otherwise mail a card that says "Nil" to the plant.
+  const missing = ["Lot No", "Core Production Date", "Product", "Length (m)", "Curing Start Date", "Curing Start Time", "Test Due (auto)", "Sent Date", "Lot Status (auto)"].filter((h) => !log.some((r) => r.some((c) => c.trim() === h)));
+  if (missing.length) throw new Error(`Curing Log column(s) not found: ${missing.join(", ")}`);
+  if (!hotSet.some((r) => r.some((c) => c.trim() === "Result (auto)"))) throw new Error("Hot Set Test column not found: Result (auto)");
+  const rows = logRows(recs);
+  const pattern = new RegExp(c.productPattern, "i");
+  if (!rows.some((r) => pattern.test(r.product))) throw new Error(`No Curing Log row matches setting card.productPattern "${c.productPattern}" – ${rows.length} rows read`);
+  // The party sheet is read only when an order is filled in: until then every row is "Party not linked" anyway,
+  // and a failed read must stop the card rather than print "Order not in HT core sheet" for a good order.
+  return cardModel({ log: rows, hotSet: hotSetRows(toRecords(hotSet, "Lot No")), parties: given ?? (rows.some((r) => r.prodOrder) ? await parties() : new Map()), cutoffDate, productPattern: c.productPattern, dataTime: new Date() }, now, rev);
 }
 
 /** "HH:mm" IST of an instant. */
@@ -89,18 +66,18 @@ export async function generateCard({ by, auto }: { by: string; auto: boolean }) 
   const cardDate = istDate(now);
   const today = await prisma.transferCard.findMany({ where: { cardDate }, select: { rev: true }, orderBy: { rev: "desc" } });
   if (auto && (today.length || istClock(now) < c.runAt)) return { card: null, skipped: today.length ? "Already made today" : `Runs at ${c.runAt} IST` };
-  // Before the first stock feed the scheduler waits quietly: a failed build would mail the MD on every 10-minute check.
-  if (auto && !(await prisma.setting.findUnique({ where: { key: KGP_STOCK_KEY }, select: { key: true } }))) return { card: null, skipped: "ERP stock at Kharagpur not received yet" };
   const rev = (today[0]?.rev ?? 0) + 1;
 
   let model: CardModel;
   let pdf: Buffer;
   try {
-    model = await buildModel(now, rev);
+    model = await buildModel(c, now, rev);
     pdf = await renderCardPdf(model);
   } catch (e) {
     const error = (e instanceof Error ? e.message : String(e)).slice(0, 500);
-    await sendMail({ to: c.cc, subject: `KGP HT Core Transfer Card not generated · ${error}`, text: error });
+    // The scheduler tries again every 10 minutes: the MD gets the error once a day, not on every try.
+    const told = auto && (await prisma.jobRun.findFirst({ where: { job: "TRANSFER_CARD", status: "FAILED", startedAt: { gte: istDayStart(cardDate) } }, select: { id: true } }));
+    if (!told) await sendMail({ to: c.cc, subject: `KGP HT Core Transfer Card not generated · ${error}`, text: error });
     throw e;
   }
 
@@ -108,11 +85,9 @@ export async function generateCard({ by, auto }: { by: string; auto: boolean }) 
     data: { cardDate, rev, pdf: new Uint8Array(pdf), s1Drums: model.s1Drums, s1M: model.s1M, s2Drums: model.s2Drums, s2M: model.s2M, generatedBy: by },
   });
   // Sent every day, "Nil today" days included (guide §9.11).
-  const mail = await sendMail({ to: c.to, cc: c.cc, ...cardMail(model), attachments: [{ filename: cardFileName(model), content: pdf }] });
+  const m = cardMail(model);
+  const mail = await sendMail({ ...(c.hold ? { to: c.cc, subject: `${m.subject} (preview – not sent to the plant)`, text: m.text } : { to: c.to, cc: c.cc, ...m }), attachments: [{ filename: cardFileName(model), content: pdf }] });
   await prisma.transferCard.update({ where: { id: card.id }, data: { mailStatus: mail.status, mailError: mail.error } });
-  // Data problems and FREE STOCK lines go to the MD alone (card.cc), never on the plant card.
-  const note = cardNote(model);
-  if (note) await sendMail({ to: c.cc, ...note });
   return { card: { ...card, mailStatus: mail.status, mailError: mail.error }, model, skipped: null };
 }
 

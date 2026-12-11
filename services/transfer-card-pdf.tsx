@@ -1,9 +1,9 @@
-// The KGP HT Core Transfer Card as an A4 PDF, laid out like the MD's template v2 (KGP_HT_Core_Transfer_Card_template_v2.html), columns as in the fix spec of 09-Dec-2026.
+// The KGP HT Core Transfer Card as an A4 PDF, laid out like the MD's template v2 (KGP_HT_Core_Transfer_Card_template_v2.html).
 // The top line and the ACTION REQUIRED box are on every page. Colours: blue #1c3a6b and orange #c2410c only.
 // Rows never split across pages; a table that runs on repeats its column headings (guide v2 §4.7).
 import path from "node:path";
 import { Document, Font, Page, Path, StyleSheet, Svg, Text, View, renderToBuffer, type Styles } from "@react-pdf/renderer";
-import { drums, s2Count, type CardModel } from "@/lib/transfer-card";
+import type { CardModel } from "@/lib/transfer-card";
 
 const BLUE = "#1c3a6b";
 const ORANGE = "#c2410c";
@@ -34,8 +34,8 @@ const s = StyleSheet.create({
 });
 
 type Col = { w: string; right?: boolean };
-const S1: Col[] = [{ w: "3%" }, { w: "14%" }, { w: "11%" }, { w: "13%" }, { w: "7%" }, { w: "13%" }, { w: "7%", right: true }, { w: "10%" }, { w: "7%", right: true }, { w: "15%" }];
-const S2: Col[] = [{ w: "3%" }, { w: "12%" }, { w: "10%" }, { w: "13%" }, { w: "8%" }, { w: "7%" }, { w: "6%", right: true }, { w: "7%" }, { w: "17%" }, { w: "8%" }, { w: "9%" }];
+const S1: Col[] = [{ w: "3%" }, { w: "13%" }, { w: "11%" }, { w: "14%" }, { w: "8%" }, { w: "5%" }, { w: "8%", right: true }, { w: "9%" }, { w: "12%", right: true }, { w: "17%" }];
+const S2: Col[] = [{ w: "3%" }, { w: "13%" }, { w: "14%" }, { w: "8%" }, { w: "5%" }, { w: "8%", right: true }, { w: "8%" }, { w: "17%" }, { w: "12%" }, { w: "12%" }];
 const ACT: Col[] = [{ w: "18%" }, { w: "69%" }, { w: "13%" }];
 
 type Cell = string | number | { text: string; style: Styles[string] };
@@ -82,19 +82,19 @@ export function CardPdf({ m }: { m: CardModel }) {
         <Text style={s.lorry}>{m.lorry}</Text>
 
         <Section
-          title="1. Transfer today · Hot Set passed · still at Kharagpur"
+          title="1. Transfer today · Passed – ready to send"
           cols={S1}
-          head={["#", "Party", "Prod order", "Core", "Drum no", "Drum size", "Core km", "Passed at", "Waiting (h)", "Lorry no · loading time"]}
-          rows={m.s1.map((r) => [r.i, r.party, r.order, r.core, r.drum, r.size, r.km, r.passed, r.wait, ""])}
-          total={["", `Total · ${drums(m.s1Drums)}`, "", "", "", "", m.s1Km, "", "", ""]}
+          head={["#", "Party", "Prod order", "Core", "Drum no", "Lot", "Core km", "Passed on", "Waiting (days)", "Lorry no · loading time"]}
+          rows={m.s1.map((r) => [r.i, r.party, r.order, r.core, r.drum, r.lot, r.km, r.passed, r.wait, ""])}
+          total={["", `Total · ${m.s1Drums} drums`, "", "", "", "", m.s1Km, "", "", ""]}
           empty="Nil today"
         />
         <Section
-          title="2. Next to transfer · still at Kharagpur · not yet passed"
+          title="2. Next to transfer · not yet passed"
           cols={S2}
-          head={["#", "Party", "Prod order", "Core", "Drum no", "Drum size", "Core km", "Made on", "Status", "Curing start", "Expected ready"]}
-          rows={m.s2.map((r) => [r.i, r.party, r.order, r.core, r.drum, r.size, r.km, r.made, r.orange ? { text: r.status, style: s.fail } : r.status, r.start, r.ready])}
-          total={["", `Total · ${s2Count(m)}`, "", "", "", "", m.s2Km, "", "", "", ""]}
+          head={["#", "Party", "Core", "Drum no", "Lot", "Core km", "Made on", "Status", "Curing start", "Test due"]}
+          rows={m.s2.map((r) => [r.i, r.party, r.core, r.drum, r.lot, r.km, r.made, r.orange ? { text: r.status, style: s.fail } : r.status, r.start, r.due])}
+          total={["", `Total · ${m.s2Drums} drums`, "", "", "", m.s2Km, "", "", "", ""]}
           empty="Nil"
         />
 
@@ -103,11 +103,11 @@ export function CardPdf({ m }: { m: CardModel }) {
             <Text style={s.actH}>ACTION REQUIRED</Text>
             <Row cols={ACT} cells={["Who", "Action", "By when"]} style={[s.actCell, s.actTh]} />
             <Row cols={ACT} cells={["Nilanjana", "Place lorry · section 1 drums · enter lorry no and loading time", m.cardDate]} style={[s.actCell]} />
-            <Row cols={ACT} cells={["Kuntal", "Curing end and hot set result · section 2 drums · party and order where marked to confirm", "Same shift"]} style={[s.actCell]} />
-            <Row cols={ACT} cells={["Mukesh · Devika", "Load section 1 drums · ERP transfer entry · mark Sent", m.cardDate]} style={[s.actCell]} />
+            <Row cols={ACT} cells={["Kuntal", "Enter Prod Order at curing start · curing end · hot set result · section 2 drums", "Same shift"]} style={[s.actCell]} />
+            <Row cols={ACT} cells={["Mukesh · Devika", "Load section 1 drums · ERP transfer entry · enter Sent Date in Curing Log", m.cardDate]} style={[s.actCell]} />
             <Row cols={ACT} cells={["Shambhu · Jayanta", "Priority · if section 1 is more than one lorry", m.cardDate]} style={[s.actCell]} />
           </View>
-          <Text style={s.foot}>Follow only the latest version · Source: ERP stock at Kharagpur · Curing Dashboard · Data time {m.dataTime} · Generated {m.generatedAt}</Text>
+          <Text style={s.foot}>Follow only the latest version · Source: Curing Sheet (Curing Log, Hot Set Test) · HT Cable Core Stock – Daily · Data time {m.dataTime} · Generated {m.generatedAt}</Text>
         </View>
       </Page>
     </Document>

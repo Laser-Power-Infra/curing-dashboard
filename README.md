@@ -1,24 +1,21 @@
 ## KGP HT Core Transfer Card – data sources
 
-**HT Core Transfer Card sources changed 09-Dec-2026: ERP stock at Kharagpur and the dashboard's own curing data.**
-The Drum Register stopped on 28-Nov-2026, so a card read from it was empty while 31 core km stood at Kharagpur.
-Do not change any source without the MD's OK.
+**HT Core Transfer Card sources changed 08-Dec-2026 – S1, S2, S3 (card), S4 (check panel) – approved by MD.**
+Do not change any source without the MD's OK. (An ERP-stock version ran 09-Dec to 11-Dec-2026; the MD's mail of 10-Dec-2026 put the card back on Developer Guide v2.)
 
 | # | Source | Used for |
 |---|---|---|
-| S1 | ERP stock report, godown G0399 "SIOPLAS-4 KGP WIP", items holding "CORE INSULATED" (SFG API table `oracle_894e5742`; the hourly scheduler job posts it and the latest is kept in the settings row `feed.kgpStock`) | Which drums stand at Kharagpur now, and the core km of each item (the section total) |
-| S2 | The dashboard's Curing Log, matched by drum no among the rows started on or after the drum's production date | What is printed for the drum: drum no, length, made on (curing start day), status with curing end, Sent mark, Hot Set result, expected ready |
-| S3 | The dashboard's drum with the same ERP voucher (Grid entry ID), when the Drum Register has it | Party, prod order, drum size |
-| S4 | ERP production orders (`oracle_prod_ord_ag_open_mc`) with the stage lines of the Kharagpur HODs (`input_api`, Kamalesh Sharma / Mukesh Sharma, not marked done); posted by the same hourly job (MD's mapping mail, 09-Dec-2026) | Party and prod order when S3 has none, only if the item has exactly one such open order; otherwise "to confirm" |
+| S1 | Google Sheet "Curing Sheet" › Curing Log | Drum, lot, length, curing times, status, sent date, prod order (column AA) |
+| S2 | Google Sheet "Curing Sheet" › Hot Set Test | The date the drum passed |
+| S3 | Google Sheet "HT Cable Core Stock – Daily" › Today | Prod order → party |
+| S4 | ERP stock of godown G0399 "SIOPLAS-4 KGP WIP", items holding "CORE INSULATED" (posted by the hourly SFG job, settings row `feed.kgpStock`) | ERP check panel on `/transfer-card` only – never on the PDF or in a mail |
 
-- A drum is its ERP stock line (item, drum no, production date). The drum number is only a label: process drum numbers are used again.
-- A drum is off the card when it is no longer in ERP stock at Kharagpur. ERP stock whose drum the app has as Sent is one line per item: "to be confirmed by Kuntal · ERP shows x km at Kharagpur; no drum found".
-- Section 2 is in order of curing end, drums still in curing last. The card must match the MD's own card of 09-Dec-26 Rev 2 (the test in `lib/transfer-card.test.ts`).
-- No Grid table (`grid_production`, `transfer`, `store_issue`, `breakdown`, `workongrid_data`) is read for the card: standing MD rule.
-- An item with 0.2 core km or less at Kharagpur is left off.
-- FREE STOCK lines and data problems go in a separate mail to the MD (`card.cc`), never on the card.
-- Until the first stock feed has arrived the daily run waits; "Generate now" reports the error. A stock older than 3 h is said in the note to the MD.
-- The code is `services/transfer-card.ts` (reading) and `lib/transfer-card.ts` (rules). Run time and mail list are rows in the `settings` table (`card.*`).
+- The card does not read the dashboard's drum table, the Drum Register, Grid, ERP or the app's Sent mark. "Sent" = Sent Date filled in the Curing Log.
+- The sheets are read at the start of every card run (the daily run and every "Generate now"). The code is `services/transfer-card.ts` (reading) and `lib/transfer-card.ts` (rules, MD Developer Guide v2 §4).
+- Run time, mail list, cut-off date and product pattern are rows in the `settings` table (`card.*`).
+- **Hold:** until the settings row `card.hold` is `false`, every card is mailed to the MD alone (`card.cc`), marked "preview – not sent to the plant". Set it to `false` only when the MD has approved the card.
+- The app's Google account (`GOOGLE_TOKEN_JSON`) must be a Viewer on both sheets. S3 is read whenever a Prod Order is filled in the Curing Log; if it cannot be read the card is not made and the MD gets the error (once a day).
+- Check a card without saving or mailing it: `npx tsx scripts/preview-card.ts <out.pdf>` prints the in-scope Curing Log rows beside the card rows (acceptance test, guide §4.10).
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
