@@ -55,6 +55,8 @@ export const PERMS = {
   masters: ["PRODUCTION_HEAD", "PLANNING", "ADMIN"],
   approveRecipe: ["PRODUCTION_HEAD"],
   settings: ["ADMIN"],
+  // The CCV group's messages are people's chat: office only until the MD names who may see them (addendum §6.3).
+  ccvFeed: ["MD", "PRODUCTION_HEAD", "ADMIN"],
 } as const satisfies Record<string, readonly Role[]>;
 export type Perm = keyof typeof PERMS;
 

@@ -37,6 +37,7 @@ const NAV: { group: string; items: { href: string; label: string; icon: IconName
       { href: "/office", label: "Office", icon: "office" },
       { href: "/tracker", label: "Missing drums", icon: "unlink" },
       { href: "/alerts", label: "Alerts", icon: "bell" },
+      { href: "/ccv", label: "CCV line messages", icon: "info" },
       { href: "/settings", label: "Settings", icon: "settings" },
       { href: "/help", label: "How to use", icon: "book" },
     ],

@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/icons";
 import { ReasonPills } from "@/components/concerns";
 import { one, type SP } from "@/components/drums/shared";
 import { getT, say } from "@/lib/i18n";
+import { shiftOf } from "@/services/rules";
 import { CONCERN_INCLUDE, drumConcerns, mediumOf, readingWindow, tankName, tankReadings, type ConcernDrum } from "@/services/concern-data";
 
 const DAY = 86_400_000;
@@ -39,9 +40,10 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
   const now = new Date();
   const since = new Date(now.getTime() - days * DAY);
   const weeksFrom = new Date(istDay(now).getTime() - (WEEKS * 7 - 1) * DAY);
-  const [settings, t, drums] = await Promise.all([
+  const [settings, t, shifts, drums] = await Promise.all([
     getSettings(),
     getT(),
+    prisma.shiftDef.findMany({ where: { active: true } }),
     // Drums whose first curing cycle was tested in the window (or in the weekly-trend weeks).
     prisma.drum.findMany({
       where: { ...drumScope(), curingLogs: { some: { cycleNo: 1, hotSetTests: { some: { testedAt: { gte: since < weeksFrom ? since : weeksFrom } } } } } },
@@ -72,6 +74,8 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
             Product: sizeTag(d.coreItem) || d.coreItem,
             Tank: tankName(l) ?? "",
             "Steam vs water": mediumOf(l) ?? "",
+            // The shift the drum went into the tank (MD's developer guide 14-Dec-2026 §8.6: failures by shift).
+            "Shift (curing start)": shifts.find((s) => s.code === shiftOf(l.curingStartAt, shifts))?.name ?? "",
             Loading: loadH == null ? "" : loadH > settings.curingStartLimitHours ? t("Loaded after {h} h", { h: settings.curingStartLimitHours }) : t("Loaded within {h} h", { h: settings.curingStartLimitHours }),
             Recipe: !l.recipe ? t("No recipe") : l.recipe.status === "APPROVED" && l.recipe.inUse ? t("Approved recipe") : t("Trial recipe"),
             Test: l.cycleNo === 1 ? t("First test") : t("Retest"),
@@ -87,7 +91,7 @@ export default async function AnalysisPage({ searchParams }: { searchParams: Pro
   const first = counted.filter((c) => c.l.cycleNo === 1);
   const failedList = inWindow.filter((c) => c.failed || c.doubtful).sort((a, b) => b.t.testedAt.getTime() - a.t.testedAt.getTime());
 
-  const GROUPS = ["Compound", "Product", "Tank", "Steam vs water", "Loading", "Recipe", "Material age / batch"];
+  const GROUPS = ["Compound", "Product", "Tank", "Steam vs water", "Shift (curing start)", "Loading", "Recipe", "Material age / batch"];
   const sections = [...GROUPS.map((g) => ({ g, rows: failBy(first, g) })), { g: "Test", rows: failBy(counted, "Test") }].filter((s) => s.rows.length);
   const top = Math.max(0, ...sections.flatMap((s) => s.rows.map((r) => r.pct)));
 

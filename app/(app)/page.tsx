@@ -55,11 +55,14 @@ function defaultView(user: SessionUser): View {
 
 export default async function HomePage({ searchParams }: { searchParams: Promise<SP> }) {
   const [user, t, lang] = await Promise.all([viewer(), getT(), getLang()]);
-  const asked = one((await searchParams).view);
+  const sp = await searchParams;
+  const asked = one(sp.view);
   const view = VIEWS.find((v) => v.view === asked)?.view ?? defaultView(user);
   const now = new Date();
   const today = istDay(now);
-  const scope = drumScope();
+  const lines = await prisma.line.findMany({ where: { inScope: true }, orderBy: { name: "asc" } });
+  const line = lines.find((l) => l.code === one(sp.line));
+  const scope = drumScope(line?.code);
   const kinds = (["curing", "lab", "transfer"] as const).filter((k) => view === "all" || view === k);
   const openStatuses = Object.values(DrumStatus).filter((s) => s !== "SENT" && s !== "NOT_CURING_ITEM");
 
@@ -256,7 +259,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <h1 className="text-xl leading-7 font-semibold text-slate-900 md:text-2xl md:leading-8">
             <Bi text={L.home} />
           </h1>
-          <p className="mt-1 text-sm text-slate-600">{[team, people, "Sioplas 3 & 4"].filter(Boolean).join(" · ")}</p>
+          <p className="mt-1 text-sm text-slate-600">{[team, people, line?.name ?? lines.map((l) => l.name).join(" & ")].filter(Boolean).join(" · ")}</p>
         </div>
         <Tour />
       </header>
@@ -295,11 +298,21 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       <nav aria-label={t("Team")} className={SEG}>
         {VIEWS.map((v) => (
-          <Link key={v.view} href={`/${qs({ view: v.view })}`} aria-current={v.view === view ? "page" : undefined} className={segItem(v.view === view)}>
+          <Link key={v.view} href={`/${qs({ view: v.view, line: line?.code })}`} aria-current={v.view === view ? "page" : undefined} className={segItem(v.view === view)}>
             <Bi text={v.label} />
           </Link>
         ))}
       </nav>
+
+      {lines.length > 1 && (
+        <nav aria-label={t("Line")} className={SEG}>
+          {[undefined, ...lines].map((l) => (
+            <Link key={l?.code ?? "all"} href={`/${qs({ view: asked && view, line: l?.code })}`} aria-current={l?.code === line?.code ? "page" : undefined} className={segItem(l?.code === line?.code)}>
+              {l?.name ?? t("All lines")}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       {cards.length < openTotal && (
         <p className="text-sm text-slate-600">
